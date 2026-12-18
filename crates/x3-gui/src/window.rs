@@ -1,5 +1,6 @@
-//! Main `adw::ApplicationWindow` hosting the ViewStack, live status header/banner,
-//! system tray integration with live battery tooltip, non-blocking Apply, and Reset.
+//! Main `adw::ApplicationWindow` hosting the 5-tab ViewStack (`Performance`,
+//! `Buttons`, `Macros`, `Power`, `Settings`), live status header/banner,
+//! system tray with live battery tooltip, smart Apply, and instant i18n switching.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -11,8 +12,10 @@ use adw::prelude::*;
 use gtk4::glib;
 use x3_core::{ConnectionMode, MouseProfile};
 
-use crate::pages::{buttons_macros, performance, power, settings};
-use crate::state::AppState;
+use crate::i18n::Lang;
+use crate::pages::power::PowerPageHandles;
+use crate::pages::{buttons, macros, performance, power, settings};
+use crate::state::{AppState, SharedState};
 use crate::tray::{TrayCommand, TrayController};
 
 const ICON_DARK_THEME: &str = "io.github.attackshark.X3";
@@ -28,49 +31,75 @@ fn sync_window_icon(window: &adw::ApplicationWindow, is_dark: bool) {
     window.set_icon_name(Some(icon_name));
 }
 
+/// Remove all existing pages from an `adw::ViewStack` and rebuild all 5 tabs in `lang`.
+fn populate_stack(
+    stack: &adw::ViewStack,
+    state: &SharedState,
+    lang: Lang,
+    select_tab: &str,
+    on_language_changed: Rc<dyn Fn(Lang)>,
+) -> PowerPageHandles {
+    for name in ["performance", "buttons", "macros", "power", "settings"] {
+        if let Some(child) = stack.child_by_name(name) {
+            stack.remove(&child);
+        }
+    }
+
+    let perf_page = performance::build(state.clone(), lang);
+    stack.add_titled_with_icon(
+        &perf_page,
+        Some("performance"),
+        lang.tab_performance(),
+        "preferences-system-symbolic",
+    );
+
+    let btn_page = buttons::build(state.clone(), lang);
+    stack.add_titled_with_icon(
+        &btn_page,
+        Some("buttons"),
+        lang.tab_buttons(),
+        "input-mouse-symbolic",
+    );
+
+    let macro_page = macros::build(state.clone(), lang);
+    stack.add_titled_with_icon(
+        &macro_page,
+        Some("macros"),
+        lang.tab_macros(),
+        "input-keyboard-symbolic",
+    );
+
+    let power_handles = power::build(state.clone(), lang);
+    stack.add_titled_with_icon(
+        &power_handles.page,
+        Some("power"),
+        lang.tab_power(),
+        "battery-full-symbolic",
+    );
+
+    let settings_page = settings::build(state.clone(), lang, on_language_changed);
+    stack.add_titled_with_icon(
+        &settings_page,
+        Some("settings"),
+        lang.tab_settings(),
+        "emblem-system-symbolic",
+    );
+
+    stack.set_visible_child_name(select_tab);
+    power_handles
+}
+
 /// Construct and wire the main Attack Shark X3 configuration window.
 pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
     let state = AppState::new();
 
+    let initial_lang = Lang::resolve(state.borrow().config.app_settings.language);
+    let current_lang = Rc::new(Cell::new(initial_lang));
+
     // Apply saved theme immediately before building/presenting widgets
     settings::apply_theme(state.borrow().config.app_settings.theme);
 
-    // =========================================================================
-    // ViewStack + 4 Modular Pages
-    // =========================================================================
     let stack = adw::ViewStack::new();
-
-    let perf_page = performance::build(state.clone());
-    stack.add_titled_with_icon(
-        &perf_page,
-        Some("performance"),
-        "Performance",
-        "preferences-system-symbolic",
-    );
-
-    let btn_macro_page = buttons_macros::build(state.clone());
-    stack.add_titled_with_icon(
-        &btn_macro_page,
-        Some("buttons_macros"),
-        "Buttons and Macros",
-        "input-mouse-symbolic",
-    );
-
-    let power_handles = power::build(state.clone());
-    stack.add_titled_with_icon(
-        &power_handles.page,
-        Some("power"),
-        "Power",
-        "battery-full-symbolic",
-    );
-
-    let settings_page = settings::build(state.clone());
-    stack.add_titled_with_icon(
-        &settings_page,
-        Some("settings"),
-        "Settings",
-        "emblem-system-symbolic",
-    );
 
     // =========================================================================
     // HeaderBar + ViewSwitcher + Action Buttons
@@ -85,22 +114,22 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         .build();
 
     let status_label = gtk4::Label::builder()
-        .label("Disconnected")
+        .label(initial_lang.disconnected())
         .css_classes(["caption", "dim-label"])
         .margin_start(6)
         .build();
     header_bar.pack_start(&status_label);
 
     let apply_btn = gtk4::Button::builder()
-        .label("Apply")
+        .label(initial_lang.apply())
         .sensitive(false)
         .css_classes(["suggested-action"])
-        .tooltip_text("Write modified mouse settings to the Attack Shark X3")
+        .tooltip_text(initial_lang.apply_tooltip())
         .build();
 
     let reset_btn = gtk4::Button::builder()
         .icon_name("edit-undo-symbolic")
-        .tooltip_text("Reset active profile to factory defaults")
+        .tooltip_text(initial_lang.reset_tooltip())
         .build();
 
     header_bar.pack_end(&apply_btn);
@@ -111,8 +140,8 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
     // =========================================================================
     let initial_snap = state.borrow().snapshot();
     let banner = adw::Banner::builder()
-        .title("Attack Shark X3 not detected — connect via USB-C or 2.4 GHz dongle")
-        .button_label("Reconnect")
+        .title(initial_lang.banner_disconnected())
+        .button_label(initial_lang.reconnect())
         .revealed(!initial_snap.connected)
         .build();
 
@@ -130,7 +159,7 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("Attack Shark X3")
-        .default_width(920)
+        .default_width(960)
         .default_height(700)
         .content(&toast_overlay)
         .build();
@@ -153,6 +182,7 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         tray_tx,
         &initial_snap,
         !style_mgr.is_dark(),
+        initial_lang,
     )));
 
     // Keep window header icon & tray icon color synced with light/dark theme changes
@@ -168,10 +198,57 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         });
     }
 
-    // Track explicit quit from tray menu vs window close button
+    // =========================================================================
+    // Build 5 Tabs + Live Language Switcher
+    // =========================================================================
+    let power_handles_cell: Rc<RefCell<Option<PowerPageHandles>>> = Rc::new(RefCell::new(None));
+    let rebuild_slot: Rc<RefCell<Option<Rc<dyn Fn(Lang)>>>> = Rc::new(RefCell::new(None));
+
+    let rebuild_fn: Rc<dyn Fn(Lang)> = {
+        let stack_c = stack.clone();
+        let st_c = state.clone();
+        let lang_cell = current_lang.clone();
+        let apply_c = apply_btn.clone();
+        let reset_c = reset_btn.clone();
+        let banner_c = banner.clone();
+        let tray_c = tray.clone();
+        let power_cell = power_handles_cell.clone();
+        let slot_c = rebuild_slot.clone();
+
+        Rc::new(move |new_lang: Lang| {
+            lang_cell.set(new_lang);
+            apply_c.set_label(new_lang.apply());
+            apply_c.set_tooltip_text(Some(new_lang.apply_tooltip()));
+            reset_c.set_tooltip_text(Some(new_lang.reset_tooltip()));
+            banner_c.set_button_label(Some(new_lang.reconnect()));
+
+            let self_cb = slot_c
+                .borrow()
+                .as_ref()
+                .cloned()
+                .expect("rebuild callback initialized");
+            let active_tab = stack_c
+                .visible_child_name()
+                .map(|g| g.to_string())
+                .unwrap_or_else(|| "settings".to_string());
+
+            let handles = populate_stack(&stack_c, &st_c, new_lang, &active_tab, self_cb);
+            let snap = st_c.borrow().snapshot();
+            handles.update_telemetry(&snap, new_lang);
+            tray_c.borrow_mut().update_telemetry(&snap, new_lang);
+            *power_cell.borrow_mut() = Some(handles);
+        })
+    };
+    *rebuild_slot.borrow_mut() = Some(rebuild_fn.clone());
+
+    let initial_power = populate_stack(&stack, &state, initial_lang, "performance", rebuild_fn);
+    *power_handles_cell.borrow_mut() = Some(initial_power);
+
+    // =========================================================================
+    // Close Button Behavior & Tray Command Handling
+    // =========================================================================
     let quitting = Rc::new(Cell::new(false));
 
-    // Close button behavior: hide to tray if `persist_in_tray` is enabled
     {
         let st = state.clone();
         let tray_c = tray.clone();
@@ -188,7 +265,6 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         });
     }
 
-    // Poll TrayCommand channel (ShowWindow / Quit) on GTK main thread
     {
         let win_weak = window.downgrade();
         let tray_c = tray.clone();
@@ -228,32 +304,40 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         let toast = toast_overlay.clone();
         let banner_c = banner.clone();
         let tray_c = tray.clone();
+        let lang_cell = current_lang.clone();
         banner.connect_button_clicked(move |_| {
+            let lang = lang_cell.get();
             let res = st.borrow_mut().reconnect();
             match res {
                 Ok(mode) => {
                     banner_c.set_revealed(false);
                     let snap = st.borrow().snapshot();
-                    tray_c.borrow_mut().update_telemetry(&snap);
-                    toast.add_toast(adw::Toast::new(&format!("Connected via {}", mode.label())));
+                    tray_c.borrow_mut().update_telemetry(&snap, lang);
+                    toast.add_toast(adw::Toast::new(&format!(
+                        "{} {}",
+                        lang.toast_connected_via(),
+                        lang.mode_label(mode)
+                    )));
                 }
                 Err(err) => {
-                    toast.add_toast(adw::Toast::new(&format!("Reconnect failed: {err}")));
+                    toast.add_toast(adw::Toast::new(&err));
                 }
             }
         });
     }
 
     // =========================================================================
-    // Non-Blocking Apply Action (runs HID writes on a worker thread)
+    // Non-Blocking Smart Apply Action
     // =========================================================================
     {
         let st = state.clone();
         let toast = toast_overlay.clone();
         let apply_c = apply_btn.clone();
+        let lang_cell = current_lang.clone();
         apply_btn.connect_clicked(move |_| {
+            let lang = lang_cell.get();
             if !st.borrow().has_mouse_changes() {
-                toast.add_toast(adw::Toast::new("No mouse settings changed"));
+                toast.add_toast(adw::Toast::new(lang.toast_no_changes()));
                 return;
             }
 
@@ -267,12 +351,12 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
             };
 
             if let Err(err) = st.borrow().config.save_default() {
-                toast.add_toast(adw::Toast::new(&format!("Config save failed: {err}")));
+                toast.add_toast(adw::Toast::new(&err.to_string()));
                 return;
             }
 
             apply_c.set_sensitive(false);
-            apply_c.set_label("Applying...");
+            apply_c.set_label(lang.applying());
 
             let (tx, rx) = mpsc::channel::<Result<String, String>>();
             thread::spawn(move || {
@@ -280,9 +364,15 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
                 let outcome = match guard.as_ref() {
                     Some(dev) => dev
                         .apply_profile(&profile, &macros_vec, true)
-                        .map(|_| format!("Applied settings via {}", dev.mode().label()))
+                        .map(|_| {
+                            format!(
+                                "{} {}",
+                                lang.toast_applied_prefix(),
+                                lang.mode_label(dev.mode())
+                            )
+                        })
                         .map_err(|e| e.to_string()),
-                    None => Err("No Attack Shark X3 connected (saved locally only)".into()),
+                    None => Err(lang.toast_no_device_saved_local().into()),
                 };
                 let _ = tx.send(outcome);
             });
@@ -290,22 +380,23 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
             let apply_done = apply_c.clone();
             let toast_done = toast.clone();
             let st_done = st.clone();
+            let lang_done = lang_cell.clone();
             glib::timeout_add_local(Duration::from_millis(50), move || match rx.try_recv() {
                 Ok(Ok(msg)) => {
-                    apply_done.set_label("Apply");
+                    apply_done.set_label(lang_done.get().apply());
                     st_done.borrow_mut().mark_applied();
                     toast_done.add_toast(adw::Toast::new(&msg));
                     glib::ControlFlow::Break
                 }
                 Ok(Err(err)) => {
-                    apply_done.set_label("Apply");
+                    apply_done.set_label(lang_done.get().apply());
                     st_done.borrow().notify_mouse_changed();
                     toast_done.add_toast(adw::Toast::new(&err));
                     glib::ControlFlow::Break
                 }
                 Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
                 Err(mpsc::TryRecvError::Disconnected) => {
-                    apply_done.set_label("Apply");
+                    apply_done.set_label(lang_done.get().apply());
                     st_done.borrow().notify_mouse_changed();
                     glib::ControlFlow::Break
                 }
@@ -319,7 +410,10 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
     {
         let st = state.clone();
         let toast = toast_overlay.clone();
+        let lang_cell = current_lang.clone();
+        let slot_c = rebuild_slot.clone();
         reset_btn.connect_clicked(move |_| {
+            let lang = lang_cell.get();
             {
                 let mut s = st.borrow_mut();
                 let name = s.config.active_profile().name.clone();
@@ -329,9 +423,10 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
                 let _ = s.config.save_default();
                 s.notify_mouse_changed();
             }
-            toast.add_toast(adw::Toast::new(
-                "Profile reset to factory defaults — reopen or click Apply to sync to mouse",
-            ));
+            if let Some(cb) = slot_c.borrow().as_ref().cloned() {
+                cb(lang);
+            }
+            toast.add_toast(adw::Toast::new(lang.toast_reset()));
         });
     }
 
@@ -343,34 +438,37 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         let status_c = status_label.clone();
         let banner_c = banner.clone();
         let tray_c = tray.clone();
+        let power_cell = power_handles_cell.clone();
+        let lang_cell = current_lang.clone();
         let win_weak = window.downgrade();
         glib::timeout_add_local(Duration::from_secs(1), move || {
             if win_weak.upgrade().is_none() {
                 return glib::ControlFlow::Break;
             }
+            let lang = lang_cell.get();
             let snap = st.borrow().snapshot();
-            power_handles.update_telemetry(&snap);
-            tray_c.borrow_mut().update_telemetry(&snap);
+            if let Some(ref handles) = *power_cell.borrow() {
+                handles.update_telemetry(&snap, lang);
+            }
+            tray_c.borrow_mut().update_telemetry(&snap, lang);
 
             if !snap.connected {
-                status_c.set_label("Disconnected");
-                banner_c.set_title(
-                    "Attack Shark X3 not detected — connect via USB-C or 2.4 GHz dongle",
-                );
+                status_c.set_label(lang.disconnected());
+                banner_c.set_title(lang.banner_disconnected());
                 banner_c.set_revealed(true);
             } else if !snap.awake {
-                status_c.set_label("2.4 GHz · Sleeping");
-                banner_c.set_title("Mouse is asleep — move or click it before applying settings");
+                status_c.set_label(lang.sleeping_status());
+                banner_c.set_title(lang.banner_sleeping());
                 banner_c.set_revealed(true);
             } else {
                 banner_c.set_revealed(false);
                 let label = match snap.mode {
-                    Some(ConnectionMode::Wired) => "Wired USB".to_string(),
+                    Some(ConnectionMode::Wired) => lang.mode_label(ConnectionMode::Wired).to_string(),
                     Some(ConnectionMode::Wireless24G) => match snap.battery_percent {
-                        Some(pct) => format!("Battery - {pct}%"),
+                        Some(pct) => format!("{} - {pct}%", lang.battery_word()),
                         None => "2.4 GHz".to_string(),
                     },
-                    None => "Connected".to_string(),
+                    None => lang.connected_label().to_string(),
                 };
                 status_c.set_label(&label);
             }

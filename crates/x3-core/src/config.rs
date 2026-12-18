@@ -50,6 +50,48 @@ impl AppTheme {
     }
 }
 
+/// Application UI language preference.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AppLanguage {
+    #[default]
+    System,
+    En,
+    Pt,
+    Es,
+    Fr,
+}
+
+impl AppLanguage {
+    pub const ALL: &'static [AppLanguage] = &[
+        AppLanguage::System,
+        AppLanguage::En,
+        AppLanguage::Pt,
+        AppLanguage::Es,
+        AppLanguage::Fr,
+    ];
+
+    pub const fn index(self) -> u32 {
+        match self {
+            Self::System => 0,
+            Self::En => 1,
+            Self::Pt => 2,
+            Self::Es => 3,
+            Self::Fr => 4,
+        }
+    }
+
+    pub fn from_index(idx: u32) -> Self {
+        match idx {
+            1 => Self::En,
+            2 => Self::Pt,
+            3 => Self::Es,
+            4 => Self::Fr,
+            _ => Self::System,
+        }
+    }
+}
+
 fn default_true() -> bool {
     true
 }
@@ -63,6 +105,9 @@ pub struct AppSettings {
     /// Color scheme preference (Follow System, Light, or Dark).
     #[serde(default)]
     pub theme: AppTheme,
+    /// UI language preference (Follow System, English, Português, Español, Français).
+    #[serde(default)]
+    pub language: AppLanguage,
 }
 
 impl Default for AppSettings {
@@ -70,6 +115,7 @@ impl Default for AppSettings {
         Self {
             persist_in_tray: true,
             theme: AppTheme::System,
+            language: AppLanguage::System,
         }
     }
 }

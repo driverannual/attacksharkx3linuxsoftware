@@ -3,9 +3,11 @@
 use adw::prelude::*;
 use x3_core::ConnectionMode;
 
+use crate::i18n::Lang;
 use crate::state::{DeviceSnapshot, SharedState};
 
 /// Handles exposed so the main window can live-update telemetry without rebuilding widgets.
+#[derive(Clone)]
 pub struct PowerPageHandles {
     pub page: adw::PreferencesPage,
     pub connection_row: adw::ActionRow,
@@ -14,59 +16,62 @@ pub struct PowerPageHandles {
 }
 
 impl PowerPageHandles {
-    /// Refresh connection & battery display from a live [`DeviceSnapshot`].
-    pub fn update_telemetry(&self, snap: &DeviceSnapshot) {
+    /// Refresh localized connection & battery display from a live [`DeviceSnapshot`].
+    pub fn update_telemetry(&self, snap: &DeviceSnapshot, lang: Lang) {
         if !snap.connected {
-            self.connection_row
-                .set_subtitle("Disconnected — plug in USB-C or 2.4 GHz dongle");
-            self.battery_row.set_subtitle("Unavailable");
+            self.connection_row.set_subtitle(lang.disconnected_detail());
+            self.battery_row.set_subtitle(lang.unavailable());
             self.battery_bar.set_value(0.0);
             return;
         }
 
-        let mode_str = snap.mode.map(|m| m.label()).unwrap_or("Unknown");
-        let awake_str = if snap.awake { "Awake" } else { "Sleeping" };
+        let mode_str = snap
+            .mode
+            .map(|m| lang.mode_label(m))
+            .unwrap_or_else(|| lang.connected_label());
+        let awake_str = if snap.awake {
+            lang.awake_word()
+        } else {
+            lang.sleeping_word()
+        };
         self.connection_row
             .set_subtitle(&format!("{mode_str} · {awake_str}"));
 
         if snap.mode == Some(ConnectionMode::Wired) {
-            self.battery_row.set_subtitle("Charging / USB Powered");
+            self.battery_row.set_subtitle(lang.charging_usb());
             self.battery_bar.set_value(1.0);
         } else if let Some(pct) = snap.battery_percent {
-            self.battery_row.set_subtitle(&format!("Battery - {pct}%"));
+            self.battery_row
+                .set_subtitle(&format!("{} - {pct}%", lang.battery_word()));
             self.battery_bar.set_value(f64::from(pct) / 100.0);
         } else {
-            self.battery_row
-                .set_subtitle("Waiting for 2.4 GHz heartbeat (move mouse)...");
+            self.battery_row.set_subtitle(lang.waiting_heartbeat());
             self.battery_bar.set_value(0.0);
         }
     }
 }
 
-/// Build the Power `adw::PreferencesPage`.
-pub fn build(state: SharedState) -> PowerPageHandles {
+/// Build the localized Power `adw::PreferencesPage`.
+pub fn build(state: SharedState, lang: Lang) -> PowerPageHandles {
     let page = adw::PreferencesPage::builder()
-        .title("Power")
+        .title(lang.tab_power())
         .icon_name("battery-full-symbolic")
         .build();
 
-    // =========================================================================
-    // Group 1: Live Hardware Status & Battery
-    // =========================================================================
     let status_group = adw::PreferencesGroup::builder()
-        .title("Device Status")
-        .description("Live telemetry from HID Input Report 0x03 (UsagePage 0x000A)")
+        .title(lang.device_status_group())
+        .description(lang.device_status_desc())
         .build();
 
     let connection_row = adw::ActionRow::builder()
-        .title("Connection")
-        .subtitle("Checking...")
+        .title(lang.connection_title())
+        .subtitle("...")
         .build();
     status_group.add(&connection_row);
 
     let battery_row = adw::ActionRow::builder()
-        .title("Battery Level")
-        .subtitle("Checking...")
+        .title(lang.battery_level_title())
+        .subtitle("...")
         .build();
     let battery_bar = gtk4::LevelBar::builder()
         .min_value(0.0)
@@ -79,12 +84,9 @@ pub fn build(state: SharedState) -> PowerPageHandles {
     status_group.add(&battery_row);
     page.add(&status_group);
 
-    // =========================================================================
-    // Group 2: Wireless Power Management (Report 0x05)
-    // =========================================================================
     let power_group = adw::PreferencesGroup::builder()
-        .title("Power Management")
-        .description("Configure idle sleep and deep sleep timers for 2.4 GHz wireless mode")
+        .title(lang.power_mgmt_group())
+        .description(lang.power_mgmt_desc())
         .build();
 
     let (init_sleep_min, init_deep_min) = {
@@ -98,8 +100,8 @@ pub fn build(state: SharedState) -> PowerPageHandles {
 
     let sleep_row = adw::SpinRow::with_range(0.5, 30.0, 0.5);
     sleep_row.set_digits(1);
-    sleep_row.set_title("Sleep Timer (minutes)");
-    sleep_row.set_subtitle("0.5 to 30.0 minutes before entering light sleep");
+    sleep_row.set_title(lang.sleep_timer_title());
+    sleep_row.set_subtitle(lang.sleep_timer_sub());
     sleep_row.set_value(init_sleep_min);
     {
         let st = state.clone();
@@ -113,8 +115,8 @@ pub fn build(state: SharedState) -> PowerPageHandles {
     power_group.add(&sleep_row);
 
     let deep_sleep_row = adw::SpinRow::with_range(1.0, 60.0, 1.0);
-    deep_sleep_row.set_title("Deep Sleep Timer (minutes)");
-    deep_sleep_row.set_subtitle("1 to 60 minutes before entering deep power-saving sleep");
+    deep_sleep_row.set_title(lang.deep_sleep_title());
+    deep_sleep_row.set_subtitle(lang.deep_sleep_sub());
     deep_sleep_row.set_value(init_deep_min);
     {
         let st = state.clone();
@@ -134,6 +136,6 @@ pub fn build(state: SharedState) -> PowerPageHandles {
         battery_row,
         battery_bar,
     };
-    handles.update_telemetry(&state.borrow().snapshot());
+    handles.update_telemetry(&state.borrow().snapshot(), lang);
     handles
 }

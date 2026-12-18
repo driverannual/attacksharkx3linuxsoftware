@@ -1,4 +1,4 @@
-//! Linux System Tray (StatusNotifierItem / AppIndicator) with live battery hover tooltip.
+//! Linux System Tray (StatusNotifierItem / AppIndicator) with localized live battery hover tooltip.
 
 use std::io::Cursor;
 use std::sync::mpsc::Sender;
@@ -7,6 +7,7 @@ use ksni::blocking::{Handle, TrayMethods};
 use ksni::{Icon, MenuItem, ToolTip, Tray};
 use x3_core::ConnectionMode;
 
+use crate::i18n::Lang;
 use crate::state::DeviceSnapshot;
 
 const TRAY_ICON_WHITE_PNG: &[u8] = include_bytes!("../../../assets/icons/iconWhite_64px.png");
@@ -63,18 +64,22 @@ fn decode_png_to_argb_icon(png_bytes: &[u8]) -> Option<Icon> {
     })
 }
 
-/// Format the concise hover tooltip string (e.g. `"Battery - 70%"`).
-pub fn format_battery_tooltip(snap: &DeviceSnapshot) -> String {
+/// Format the localized hover tooltip string (e.g. `"Battery - 70%"` / `"Bateria - 70%"`).
+pub fn format_battery_tooltip(snap: &DeviceSnapshot, lang: Lang) -> String {
     if !snap.connected {
-        return "Attack Shark X3 - Disconnected".to_string();
+        return lang.tray_disconnected().to_string();
     }
     match snap.mode {
-        Some(ConnectionMode::Wired) => "Battery - Charging (Wired)".to_string(),
+        Some(ConnectionMode::Wired) => lang.battery_charging().to_string(),
         Some(ConnectionMode::Wireless24G) => match (snap.battery_percent, snap.awake) {
-            (Some(pct), true) => format!("Battery - {pct}%"),
-            (Some(pct), false) => format!("Battery - {pct}% (Sleeping)"),
-            (None, false) => "Battery - Sleeping".to_string(),
-            (None, true) => "Battery - Reading...".to_string(),
+            (Some(pct), true) => format!("{} - {pct}%", lang.battery_word()),
+            (Some(pct), false) => format!(
+                "{} - {pct}% ({})",
+                lang.battery_word(),
+                lang.sleeping_word()
+            ),
+            (None, false) => lang.battery_sleeping().to_string(),
+            (None, true) => lang.battery_reading().to_string(),
         },
         None => "Attack Shark X3".to_string(),
     }
@@ -83,6 +88,8 @@ pub fn format_battery_tooltip(snap: &DeviceSnapshot) -> String {
 struct X3Tray {
     tooltip_title: String,
     tooltip_desc: String,
+    open_label: String,
+    quit_label: String,
     use_dark_icon: bool,
     white_icon: Vec<Icon>,
     black_icon: Vec<Icon>,
@@ -130,7 +137,7 @@ impl Tray for X3Tray {
             .into(),
             MenuItem::Separator,
             StandardItem {
-                label: "Open Attack Shark X3".into(),
+                label: self.open_label.clone(),
                 activate: Box::new(|tray: &mut Self| {
                     let _ = tray.tx.send(TrayCommand::ShowWindow);
                 }),
@@ -138,7 +145,7 @@ impl Tray for X3Tray {
             }
             .into(),
             StandardItem {
-                label: "Quit".into(),
+                label: self.quit_label.clone(),
                 activate: Box::new(|tray: &mut Self| {
                     let _ = tray.tx.send(TrayCommand::Quit);
                 }),
@@ -154,12 +161,17 @@ pub struct TrayController {
     handle: Option<Handle<X3Tray>>,
     last_title: String,
     last_dark_icon: bool,
+    last_lang: Lang,
 }
 
 impl TrayController {
     /// Spawn the tray icon service on a dedicated background thread.
-    /// Gracefully degrades to a no-op controller if D-Bus StatusNotifierWatcher is unavailable.
-    pub fn spawn(tx: Sender<TrayCommand>, initial_snap: &DeviceSnapshot, use_dark_icon: bool) -> Self {
+    pub fn spawn(
+        tx: Sender<TrayCommand>,
+        initial_snap: &DeviceSnapshot,
+        use_dark_icon: bool,
+        lang: Lang,
+    ) -> Self {
         let white_icon = decode_png_to_argb_icon(TRAY_ICON_WHITE_PNG)
             .into_iter()
             .collect();
@@ -167,12 +179,14 @@ impl TrayController {
             .into_iter()
             .collect();
 
-        let title = format_battery_tooltip(initial_snap);
-        let desc = "Attack Shark X3 Mouse Driver".to_string();
+        let title = format_battery_tooltip(initial_snap, lang);
+        let desc = "Attack Shark X3".to_string();
 
         let tray = X3Tray {
             tooltip_title: title.clone(),
             tooltip_desc: desc,
+            open_label: lang.tray_open().to_string(),
+            quit_label: lang.tray_quit().to_string(),
             use_dark_icon,
             white_icon,
             black_icon,
@@ -184,24 +198,30 @@ impl TrayController {
             handle,
             last_title: title,
             last_dark_icon: use_dark_icon,
+            last_lang: lang,
         }
     }
 
-    /// Update the live battery hover tooltip (only pushes over D-Bus when changed).
-    pub fn update_telemetry(&mut self, snap: &DeviceSnapshot) {
-        let new_title = format_battery_tooltip(snap);
-        if new_title == self.last_title {
+    /// Update the live battery hover tooltip (and localized menu labels if language changed).
+    pub fn update_telemetry(&mut self, snap: &DeviceSnapshot, lang: Lang) {
+        let new_title = format_battery_tooltip(snap, lang);
+        if new_title == self.last_title && lang == self.last_lang {
             return;
         }
         self.last_title = new_title.clone();
+        self.last_lang = lang;
+        let open_lbl = lang.tray_open().to_string();
+        let quit_lbl = lang.tray_quit().to_string();
         if let Some(ref handle) = self.handle {
             handle.update(move |tray| {
                 tray.tooltip_title = new_title;
+                tray.open_label = open_lbl;
+                tray.quit_label = quit_lbl;
             });
         }
     }
 
-    /// Update tray icon light/dark variant if needed.
+    /// Update tray icon light/dark variant.
     pub fn set_use_dark_icon(&mut self, use_dark_icon: bool) {
         if use_dark_icon == self.last_dark_icon {
             return;

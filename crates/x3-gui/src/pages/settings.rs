@@ -1,11 +1,14 @@
 //! Settings & About page: System tray persistence toggle, Light/Dark/System
-//! theme selector, theme-adaptive logo, GitHub repository link, author,
-//! GPL-3.0 license, and independent/unofficial project disclaimer.
+//! theme selector, Language selector (System/EN/PT/ES/FR), theme-adaptive logo,
+//! GitHub repository link, author, GPL-3.0 license, and unofficial disclaimer.
+
+use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk4::{gdk, glib};
-use x3_core::AppTheme;
+use x3_core::{AppLanguage, AppTheme};
 
+use crate::i18n::Lang;
 use crate::state::SharedState;
 
 const LOGO_WHITE_PNG: &[u8] = include_bytes!("../../../../assets/icons/iconWhite_256px.png");
@@ -33,33 +36,35 @@ fn load_logo_texture(dark_theme: bool) -> Option<gdk::Texture> {
     gdk::Texture::from_bytes(&glib::Bytes::from_static(bytes)).ok()
 }
 
-/// Build the Settings & About `adw::PreferencesPage`.
-pub fn build(state: SharedState) -> adw::PreferencesPage {
+/// Build the localized Settings & About `adw::PreferencesPage`.
+pub fn build(
+    state: SharedState,
+    lang: Lang,
+    on_language_changed: Rc<dyn Fn(Lang)>,
+) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::builder()
-        .title("Settings")
+        .title(lang.tab_settings())
         .icon_name("emblem-system-symbolic")
         .build();
 
-    // =========================================================================
-    // Group 1: Application Behavior & Appearance
-    // =========================================================================
     let app_group = adw::PreferencesGroup::builder()
-        .title("Application")
-        .description("Configure tray behavior and interface appearance")
+        .title(lang.app_settings_group())
+        .description(lang.app_settings_desc())
         .build();
 
-    let (init_tray, init_theme) = {
+    let (init_tray, init_theme, init_lang) = {
         let s = state.borrow();
         (
             s.config.app_settings.persist_in_tray,
             s.config.app_settings.theme,
+            s.config.app_settings.language,
         )
     };
 
-    // Persist in Tray SwitchRow
+    // Persist in System Tray SwitchRow
     let tray_row = adw::SwitchRow::builder()
-        .title("Persist in System Tray")
-        .subtitle("Minimize to the system tray with live battery tooltip when closing the window")
+        .title(lang.persist_tray_title())
+        .subtitle(lang.persist_tray_sub())
         .active(init_tray)
         .build();
     {
@@ -72,12 +77,15 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
     }
     app_group.add(&tray_row);
 
-    // Theme Selector ComboRow (Follow System / Light / Dark)
-    let theme_labels: Vec<&str> = AppTheme::ALL.iter().map(|t| t.label()).collect();
+    // Theme Selector ComboRow
     let theme_row = adw::ComboRow::builder()
-        .title("Theme")
-        .subtitle("Choose between Light, Dark, or follow the desktop color scheme")
-        .model(&gtk4::StringList::new(&theme_labels))
+        .title(lang.theme_title())
+        .subtitle(lang.theme_sub())
+        .model(&gtk4::StringList::new(&[
+            lang.theme_system(),
+            lang.theme_light(),
+            lang.theme_dark(),
+        ]))
         .selected(init_theme.index())
         .build();
     {
@@ -92,18 +100,48 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
     }
     app_group.add(&theme_row);
 
+    // Language Selector ComboRow (System / English / Português / Español / Français)
+    let lang_row = adw::ComboRow::builder()
+        .title(lang.language_title())
+        .subtitle(lang.language_sub())
+        .model(&gtk4::StringList::new(&[
+            lang.theme_system(),
+            "English",
+            "Português",
+            "Español",
+            "Français",
+        ]))
+        .selected(init_lang.index())
+        .build();
+    {
+        let st = state.clone();
+        let cb = on_language_changed.clone();
+        lang_row.connect_selected_notify(move |row| {
+            let chosen = AppLanguage::from_index(row.selected());
+            {
+                let mut s = st.borrow_mut();
+                if s.config.app_settings.language == chosen {
+                    return;
+                }
+                s.config.app_settings.language = chosen;
+                let _ = s.config.save_default();
+            }
+            cb(Lang::resolve(chosen));
+        });
+    }
+    app_group.add(&lang_row);
+
     page.add(&app_group);
 
     // =========================================================================
     // Group 2: About & Adaptive Logo
     // =========================================================================
     let about_group = adw::PreferencesGroup::builder()
-        .title("About")
+        .title(lang.about_group())
         .build();
 
     let style_mgr = adw::StyleManager::default();
 
-    // Adaptive header card with theme-responsive logo
     let hero_box = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Vertical)
         .spacing(8)
@@ -123,7 +161,6 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
         logo_picture.set_paintable(Some(&tex));
     }
 
-    // Automatically swap logo between white (dark mode) and black (light mode)
     {
         let pic_weak = logo_picture.downgrade();
         style_mgr.connect_dark_notify(move |mgr| {
@@ -141,7 +178,7 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
         .build();
 
     let version_lbl = gtk4::Label::builder()
-        .label(format!("Version {}", env!("CARGO_PKG_VERSION")))
+        .label(lang.version_label(env!("CARGO_PKG_VERSION")))
         .css_classes(["dim-label", "caption"])
         .build();
 
@@ -150,38 +187,31 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
     hero_box.append(&version_lbl);
     about_group.add(&hero_box);
 
-    // GitHub Author row
     let author_row = adw::ActionRow::builder()
-        .title("Author (GitHub)")
+        .title(lang.author_title())
         .subtitle(format!("@{GITHUB_USER}"))
         .build();
     let author_icon = gtk4::Image::from_icon_name("avatar-default-symbolic");
     author_row.add_prefix(&author_icon);
     about_group.add(&author_row);
 
-    // Repository Link row
     let repo_row = adw::ActionRow::builder()
-        .title("Repository")
+        .title(lang.repository_title())
         .subtitle(REPO_URL)
         .build();
-    let repo_btn = gtk4::LinkButton::with_label(REPO_URL, "Open on GitHub");
+    let repo_btn = gtk4::LinkButton::with_label(REPO_URL, lang.open_github());
     repo_btn.set_valign(gtk4::Align::Center);
     repo_row.add_suffix(&repo_btn);
     about_group.add(&repo_row);
 
-    // License row
     let license_row = adw::ActionRow::builder()
-        .title("License")
+        .title(lang.license_title())
         .subtitle("GNU General Public License v3.0 (GPL-3.0)")
         .build();
     about_group.add(&license_row);
 
-    // Unofficial / Independent Disclaimer
     let disclaimer_lbl = gtk4::Label::builder()
-        .label(
-            "Disclaimer: This is an independent, community-developed open-source project. \
-             It is not affiliated with, endorsed by, or related to Attack Shark or its parent company.",
-        )
+        .label(lang.disclaimer_text())
         .wrap(true)
         .justify(gtk4::Justification::Center)
         .css_classes(["dim-label", "caption"])

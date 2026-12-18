@@ -1,5 +1,6 @@
 //! Entry point for the Attack Shark X3 GTK4 + libadwaita Linux configuration utility.
 
+mod i18n;
 mod pages;
 mod state;
 mod tray;

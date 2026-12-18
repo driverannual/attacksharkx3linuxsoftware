@@ -16,15 +16,15 @@ A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration a
   - **Polling Rate:** `125 Hz`, `250 Hz`, `500 Hz`, `1000 Hz`
   - **PAW3395 Sensor Controls:** Lift-Off Distance (`1 mm` / `2 mm`), Motion Sync, Ripple Control, Angle Snapping
   - **Key Debounce:** `4–50 ms` (`2 ms` increments)
-- **Buttons and Macros:**
-  - Remap physical buttons & scroll wheel to mouse actions, DPI controls, media keys, or hardware macros
-  - Built-in **Macro Library & Step Editor** (up to 46 steps, repeat modes, automatic 3×64-byte `Report 0x09` USB chunking)
+- **Buttons:** Remap physical buttons & scroll wheel to mouse actions, DPI controls, media keys, or hardware macros
+- **Macros:** Dedicated **Macro Library & Step Editor** tab right next to Buttons (up to 46 steps, repeat modes, automatic 3×64-byte `Report 0x09` USB chunking)
 - **Power:**
   - Live connection status (Wired / 2.4 GHz / Sleeping) and battery level gauge (`10%–100%`)
   - **Sleep Timer** (`0.5–30.0 min`) and **Deep Sleep Timer** (`1–60 min`)
 - **Settings & About:**
   - Toggle **Persist in System Tray** on close
   - **Theme Selector:** `Follow System`, `Light`, or `Dark` with theme-adaptive app logo & window icon
+  - **Multi-language UI (i18n):** Instant live switching between **English**, **Português**, **Español**, **Français**, or **Follow System** (covers both the app and the system tray)
   - Local JSON persistence at `~/.config/attack-shark-x3/config.json`
 
 *(Note: RGB/LED controls are intentionally omitted because the Attack Shark X3 hardware does not have RGB LEDs.)*
@@ -47,14 +47,16 @@ A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration a
 │   └── x3-gui/                        # GTK4 + libadwaita GUI + System Tray (`attack-shark-x3-gui`)
 │       └── src/
 │           ├── main.rs                # Single-instance AdwApplication entry point
-│           ├── window.rs              # Main window, smart Apply, adaptive window icon, telemetry loop
-│           ├── tray.rs                # StatusNotifierItem tray icon + live battery tooltip
+│           ├── i18n.rs                # English, Português, Español & Français translations
+│           ├── window.rs              # 5-tab main window, smart Apply, adaptive icon, live i18n
+│           ├── tray.rs                # StatusNotifierItem tray icon + localized battery tooltip
 │           ├── state.rs               # Shared state & hardware change diffing
 │           └── pages/
 │               ├── performance.rs     # Sensor, polling rate, debounce & DPI stages
-│               ├── buttons_macros.rs  # Combined button remapping + macro editor
+│               ├── buttons.rs         # Physical button & scroll remapping
+│               ├── macros.rs          # Macro library & step editor
 │               ├── power.rs           # Live battery gauge & sleep timers
-│               └── settings.rs        # Tray toggle, theme switcher, adaptive logo & About
+│               └── settings.rs        # Tray toggle, theme, language, adaptive logo & About
 ├── assets/
 │   ├── icons/hicolor/                 # Adaptive light/dark SVG & PNG hicolor icons
 │   ├── io.github.attackshark.X3.desktop

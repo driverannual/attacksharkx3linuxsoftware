@@ -4,21 +4,19 @@
 use adw::prelude::*;
 use x3_core::{DpiStage, LiftOffDistance, PollingRate};
 
+use crate::i18n::Lang;
 use crate::state::SharedState;
 
-/// Build the Performance `adw::PreferencesPage`.
-pub fn build(state: SharedState) -> adw::PreferencesPage {
+/// Build the localized Performance `adw::PreferencesPage`.
+pub fn build(state: SharedState, lang: Lang) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::builder()
-        .title("Performance")
+        .title(lang.tab_performance())
         .icon_name("preferences-system-symbolic")
         .build();
 
-    // =========================================================================
-    // Group 1: Polling Rate & Sensor Hardware
-    // =========================================================================
     let sensor_group = adw::PreferencesGroup::builder()
-        .title("Sensor & Polling")
-        .description("PAW3395 sensor parameters and USB / 2.4 GHz report rate")
+        .title(lang.perf_sensor_group())
+        .description(lang.perf_sensor_desc())
         .build();
 
     let (init_poll, init_lod, init_debounce, init_msync, init_ripple, init_angle) = {
@@ -34,11 +32,13 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
         )
     };
 
-    // Polling Rate ComboRow
-    let poll_labels: Vec<&str> = PollingRate::ALL.iter().map(|r| r.label()).collect();
+    let poll_labels: Vec<&str> = PollingRate::ALL
+        .iter()
+        .map(|&r| lang.polling_label(r))
+        .collect();
     let poll_row = adw::ComboRow::builder()
-        .title("Polling Rate")
-        .subtitle("USB & 2.4 GHz report frequency")
+        .title(lang.polling_rate())
+        .subtitle(lang.polling_rate_sub())
         .model(&gtk4::StringList::new(&poll_labels))
         .selected(init_poll)
         .build();
@@ -55,11 +55,10 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
     }
     sensor_group.add(&poll_row);
 
-    // Lift-Off Distance (LOD)
     let lod_row = adw::ComboRow::builder()
-        .title("Lift-Off Distance (LOD)")
-        .subtitle("Height at which the optical sensor stops tracking")
-        .model(&gtk4::StringList::new(&["1 mm (Low)", "2 mm (High)"]))
+        .title(lang.lod_title())
+        .subtitle(lang.lod_sub())
+        .model(&gtk4::StringList::new(&[lang.lod_1mm(), lang.lod_2mm()]))
         .selected(init_lod)
         .build();
     {
@@ -76,10 +75,9 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
     }
     sensor_group.add(&lod_row);
 
-    // Key Debounce SpinRow (4..=50 ms, step 2 ms)
     let debounce_row = adw::SpinRow::with_range(4.0, 50.0, 2.0);
-    debounce_row.set_title("Key Debounce Time (ms)");
-    debounce_row.set_subtitle("Filter switch chatter (4–50 ms in 2 ms increments)");
+    debounce_row.set_title(lang.debounce_title());
+    debounce_row.set_subtitle(lang.debounce_sub());
     debounce_row.set_snap_to_ticks(true);
     debounce_row.set_value(init_debounce);
     {
@@ -92,10 +90,9 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
     }
     sensor_group.add(&debounce_row);
 
-    // Motion Sync SwitchRow
     let msync_row = adw::SwitchRow::builder()
-        .title("Motion Sync")
-        .subtitle("Synchronize sensor SPI reads with USB polling intervals")
+        .title(lang.motion_sync())
+        .subtitle(lang.motion_sync_sub())
         .active(init_msync)
         .build();
     {
@@ -108,10 +105,9 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
     }
     sensor_group.add(&msync_row);
 
-    // Ripple Control SwitchRow
     let ripple_row = adw::SwitchRow::builder()
-        .title("Ripple Control")
-        .subtitle("Smooth high-DPI jitter at the cost of slight smoothing latency")
+        .title(lang.ripple_control())
+        .subtitle(lang.ripple_control_sub())
         .active(init_ripple)
         .build();
     {
@@ -124,10 +120,9 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
     }
     sensor_group.add(&ripple_row);
 
-    // Angle Snapping SwitchRow
     let angle_row = adw::SwitchRow::builder()
-        .title("Angle Snapping")
-        .subtitle("Straighten near-horizontal and near-vertical cursor movements")
+        .title(lang.angle_snapping())
+        .subtitle(lang.angle_snapping_sub())
         .active(init_angle)
         .build();
     {
@@ -142,12 +137,9 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
 
     page.add(&sensor_group);
 
-    // =========================================================================
-    // Group 2: DPI Stages (1..=8, 50..=26000 DPI in 50 DPI steps)
-    // =========================================================================
     let dpi_group = adw::PreferencesGroup::builder()
-        .title("DPI Stages")
-        .description("Configure up to 8 DPI presets (50–26,000 DPI in 50 DPI steps)")
+        .title(lang.dpi_stages_group())
+        .description(lang.dpi_stages_desc())
         .build();
 
     let (active_stage, stages) = {
@@ -156,12 +148,13 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
         (p.active_dpi_index as u32, p.dpi_stages)
     };
 
+    let stage_word = lang.stage_word();
+    let stage_names: Vec<String> = (1..=8).map(|n| format!("{stage_word} {n}")).collect();
+    let stage_refs: Vec<&str> = stage_names.iter().map(|s| s.as_str()).collect();
     let active_stage_row = adw::ComboRow::builder()
-        .title("Active DPI Stage")
-        .subtitle("Stage selected immediately upon Apply")
-        .model(&gtk4::StringList::new(&[
-            "Stage 1", "Stage 2", "Stage 3", "Stage 4", "Stage 5", "Stage 6", "Stage 7", "Stage 8",
-        ]))
+        .title(lang.active_dpi_stage())
+        .subtitle(lang.active_dpi_stage_sub())
+        .model(&gtk4::StringList::new(&stage_refs))
         .selected(active_stage)
         .build();
     {
@@ -176,14 +169,14 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
 
     for (idx, stage) in stages.iter().enumerate() {
         let row = adw::ActionRow::builder()
-            .title(format!("Stage {}", idx + 1))
+            .title(format!("{stage_word} {}", idx + 1))
             .subtitle(format!("{} DPI", stage.dpi))
             .build();
 
         let enable_switch = gtk4::Switch::builder()
             .active(stage.enabled)
             .valign(gtk4::Align::Center)
-            .tooltip_text("Enable stage in DPI cycle")
+            .tooltip_text(lang.enable_stage_tooltip())
             .build();
 
         let adj = gtk4::Adjustment::new(f64::from(stage.dpi), 50.0, 26_000.0, 50.0, 200.0, 0.0);
