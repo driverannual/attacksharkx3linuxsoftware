@@ -71,12 +71,15 @@ A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration a
 │   ├── io.github.driverannual.attacksharkx3linuxsoftware.metainfo.xml
 │   └── 99-attack-shark-x3.rules                             # Non-root Linux udev rules (1D57:FA61 & 1D57:FA60)
 ├── packaging/
+│   ├── deb/                                                 # Debian/Ubuntu postinst script
+│   ├── rpm/                                                 # Fedora/DNF RPM spec file
 │   ├── flatpak/                                             # Flathub manifest, local manifest, cargo-sources.json
 │   └── FLATHUB.md                                           # Flathub submission checklist
 ├── .github/workflows/
-│   └── release.yml                                          # Automated AppImage & Flatpak GitHub Releases CI
+│   └── release.yml                                          # Automated DEB, RPM/DNF, AppImage & Flatpak Release CI
 └── scripts/
     ├── install.sh                                           # Native build & install script
+    ├── build-rpm.sh                                         # Local Fedora/DNF .rpm builder
     ├── build-flatpak.sh                                     # Local Flatpak bundle builder
     ├── build-appimage.sh                                    # Portable AppImage builder
     └── generate-cargo-sources.py                            # Offline Cargo.lock -> Flatpak sources generator
@@ -104,6 +107,24 @@ sudo apt install cargo rustc libgtk-4-dev libadwaita-1-dev pkg-config
 ---
 
 ## Installation
+
+Pre-built **`.deb`**, **`.rpm` (DNF)**, **`.AppImage`**, and **`.flatpak`** packages are automatically built and attached to every [GitHub Release](https://github.com/driverannual/attacksharkx3linuxsoftware/releases).
+
+### Debian / Ubuntu / Mint / Pop!_OS (`.deb`)
+
+Includes `udev` rules automatically (just unplug/replug your mouse or dongle after installing):
+
+```bash
+sudo apt install ./attack-shark-x3_*.deb
+```
+
+### Fedora / RHEL / openSUSE (`dnf` / `.rpm`)
+
+Includes `udev` rules automatically (just unplug/replug your mouse or dongle after installing):
+
+```bash
+sudo dnf install ./attack-shark-x3-*.rpm
+```
 
 ### Native Build (`install.sh`)
 

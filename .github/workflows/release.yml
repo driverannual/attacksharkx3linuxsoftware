@@ -1,9 +1,8 @@
-name: Build & Release (Flatpak + AppImage)
+name: Release Packages (DEB, RPM/DNF, AppImage, Flatpak)
 
 on:
-  push:
-    tags:
-      - 'v*'
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -35,8 +34,73 @@ jobs:
           desktop-file-validate assets/io.github.driverannual.attacksharkx3linuxsoftware.desktop
           appstreamcli validate --pedantic --no-net assets/io.github.driverannual.attacksharkx3linuxsoftware.metainfo.xml
 
+  deb:
+    name: Build Debian / Ubuntu (.deb)
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libgtk-4-dev \
+            libadwaita-1-dev \
+            libudev-dev \
+            pkg-config \
+            dpkg-dev
+
+      - name: Install cargo-deb
+        uses: taiki-e/install-action@cargo-deb
+
+      - name: Build release binaries
+        run: cargo build --release --workspace
+
+      - name: Package .deb
+        run: |
+          mkdir -p dist
+          cargo deb -p x3-gui --no-build -o dist/
+
+      - name: Upload .deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-deb
+          path: dist/*.deb
+
+  rpm:
+    name: Build Fedora / DNF (.rpm)
+    needs: test
+    runs-on: ubuntu-24.04
+    container:
+      image: fedora:latest
+    steps:
+      - name: Install Fedora build & RPM dependencies
+        run: |
+          dnf install -y \
+            git \
+            gcc \
+            rust \
+            cargo \
+            gtk4-devel \
+            libadwaita-devel \
+            systemd-devel \
+            pkgconf-pkg-config \
+            rpm-build
+
+      - uses: actions/checkout@v4
+
+      - name: Build & package .rpm
+        run: ./scripts/build-rpm.sh
+
+      - name: Upload .rpm artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-rpm
+          path: dist/*.rpm
+
   appimage:
-    name: Build AppImage (x86_64)
+    name: Build Portable AppImage (x86_64)
     needs: test
     runs-on: ubuntu-24.04
     steps:
@@ -61,7 +125,7 @@ jobs:
       - name: Upload AppImage artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AttackSharkX3-AppImage
+          name: package-appimage
           path: dist/*.AppImage
 
   flatpak:
@@ -87,30 +151,38 @@ jobs:
       - name: Upload Flatpak artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AttackSharkX3-Flatpak
+          name: package-flatpak
           path: AttackSharkX3-x86_64.flatpak
 
-  release:
-    name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [appimage, flatpak]
+  publish:
+    name: Attach Packages to GitHub Release
+    if: github.event_name == 'release'
+    needs: [deb, rpm, appimage, flatpak]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/download-artifact@v4
+      - name: Download all built package artifacts
+        uses: actions/download-artifact@v4
         with:
           path: release-assets
           merge-multiple: true
 
-      - name: Copy udev rules for release
-        run: cp assets/99-attack-shark-x3.rules release-assets/
+      - name: Add udev rules & generate SHA256SUMS.txt
+        run: |
+          cp assets/99-attack-shark-x3.rules release-assets/
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          ls -lh
 
-      - name: Create GitHub Release
+      - name: Upload assets to published GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
+          tag_name: ${{ github.event.release.tag_name }}
           files: |
+            release-assets/*.deb
+            release-assets/*.rpm
             release-assets/*.AppImage
             release-assets/*.flatpak
             release-assets/99-attack-shark-x3.rules
+            release-assets/SHA256SUMS.txt

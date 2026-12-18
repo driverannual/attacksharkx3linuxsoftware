@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+authors = ["driverannual <driverannual@users.noreply.github.com>"]
 description = "GTK4 + libadwaita Linux configuration app for the Attack Shark X3 mouse"
 
 [[bin]]
@@ -16,3 +17,36 @@ gtk4.workspace = true
 adw.workspace = true
 ksni.workspace = true
 png.workspace = true
+
+[package.metadata.deb]
+name = "attack-shark-x3"
+maintainer = "driverannual <driverannual@users.noreply.github.com>"
+copyright = "2026, driverannual"
+license-file = ["../../LICENSE", "0"]
+extended-description = """\
+Native Linux configuration app, CLI, and HID driver for the Attack Shark X3 \
+gaming mouse (Wired USB-C and 2.4 GHz wireless receiver). Supports DPI stages, \
+polling rate, PAW3395 sensor controls, button remapping, visual timeline macros, \
+battery tray telemetry, and JSON backup import/export."""
+depends = "$auto"
+section = "utils"
+priority = "optional"
+maintainer-scripts = "../../packaging/deb"
+assets = [
+    ["target/release/attack-shark-x3-gui", "usr/bin/attack-shark-x3-gui", "755"],
+    ["target/release/attack-shark-x3-cli", "usr/bin/attack-shark-x3-cli", "755"],
+    ["../../assets/io.github.driverannual.attacksharkx3linuxsoftware.desktop", "usr/share/applications/", "644"],
+    ["../../assets/io.github.driverannual.attacksharkx3linuxsoftware.metainfo.xml", "usr/share/metainfo/", "644"],
+    ["../../assets/99-attack-shark-x3.rules", "usr/lib/udev/rules.d/", "644"],
+    ["../../assets/icons/hicolor/scalable/apps/io.github.driverannual.attacksharkx3linuxsoftware.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["../../assets/icons/hicolor/scalable/apps/io.github.driverannual.attacksharkx3linuxsoftware-light.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["../../assets/icons/hicolor/symbolic/apps/io.github.driverannual.attacksharkx3linuxsoftware-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/", "644"],
+    ["../../assets/icons/hicolor/16x16/apps/*", "usr/share/icons/hicolor/16x16/apps/", "644"],
+    ["../../assets/icons/hicolor/24x24/apps/*", "usr/share/icons/hicolor/24x24/apps/", "644"],
+    ["../../assets/icons/hicolor/32x32/apps/*", "usr/share/icons/hicolor/32x32/apps/", "644"],
+    ["../../assets/icons/hicolor/48x48/apps/*", "usr/share/icons/hicolor/48x48/apps/", "644"],
+    ["../../assets/icons/hicolor/64x64/apps/*", "usr/share/icons/hicolor/64x64/apps/", "644"],
+    ["../../assets/icons/hicolor/128x128/apps/*", "usr/share/icons/hicolor/128x128/apps/", "644"],
+    ["../../assets/icons/hicolor/256x256/apps/*", "usr/share/icons/hicolor/256x256/apps/", "644"],
+    ["../../assets/icons/hicolor/512x512/apps/*", "usr/share/icons/hicolor/512x512/apps/", "644"],
+]
