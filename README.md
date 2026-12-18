@@ -28,6 +28,7 @@ A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration a
   - Live connection status (Wired / 2.4 GHz / Sleeping) and battery level gauge (`10%–100%`)
   - **Sleep Timer** (`0.5–30.0 min`) and **Deep Sleep Timer** (`1–60 min`)
 - **Settings & About:**
+  - **Start on Login:** launches the app hidden in the system tray when you log in (creates/removes `~/.config/autostart/` entry)
   - Toggle **Persist in System Tray** on close
   - **Theme Selector:** `Follow System`, `Light`, or `Dark` with theme-adaptive app logo & window icon
   - **Multi-language UI (i18n):** Instant live switching between **English**, **Português**, **Español**, **Français**, or **Follow System** (covers both the app and the system tray)
@@ -154,8 +155,8 @@ Download the `.AppImage` from GitHub Releases or build it locally (bundles GTK4 
 
 ```bash
 ./scripts/build-appimage.sh
-./dist/AttackSharkX3-0.1.1-x86_64.AppImage          # Launch GUI
-./dist/AttackSharkX3-0.1.1-x86_64.AppImage --cli status
+./dist/AttackSharkX3-0.1.2-x86_64.AppImage          # Launch GUI
+./dist/AttackSharkX3-0.1.2-x86_64.AppImage --cli status
 ```
 
 *(Note: For AppImage on Linux, make sure `assets/99-attack-shark-x3.rules` is installed to `/etc/udev/rules.d/` so your user has non-root access to `/dev/hidraw*`.)*

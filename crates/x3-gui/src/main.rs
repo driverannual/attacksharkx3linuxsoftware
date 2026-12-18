@@ -1,3 +1,4 @@
+mod autostart;
 mod i18n;
 mod pages;
 mod state;
@@ -98,6 +99,7 @@ fn load_app_css() {
 }
 
 fn main() -> glib::ExitCode {
+    let start_hidden = std::env::args().any(|a| a == "--hidden");
     let app = adw::Application::builder()
         .application_id(APP_ID)
         .build();
@@ -108,15 +110,22 @@ fn main() -> glib::ExitCode {
         gtk4::Window::set_default_icon_name(APP_ID);
     });
 
-    app.connect_activate(|app| {
+    let first_activation = std::cell::Cell::new(start_hidden);
+    app.connect_activate(move |app| {
         if let Some(existing) = app.windows().into_iter().next() {
             existing.set_visible(true);
             existing.present();
             return;
         }
         let win = window::build_window(app);
+        let persist = x3_core::AppConfig::load_default()
+            .map(|c| c.app_settings.persist_in_tray)
+            .unwrap_or(true);
+        if first_activation.replace(false) && persist {
+            return;
+        }
         win.present();
     });
 
-    app.run()
+    app.run_with_args::<&str>(&[])
 }

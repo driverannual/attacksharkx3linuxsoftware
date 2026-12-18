@@ -68,6 +68,14 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.1.2" date="2026-12-18">
+      <description>
+        <p>Added a Start on Login option.</p>
+        <ul>
+          <li>New Start on Login setting launches the app hidden in the system tray at login</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.1" date="2026-12-18">
       <description>
         <p>Bug fixes and UI improvements for system tray persistence and DPI configuration.</p>

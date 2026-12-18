@@ -657,6 +657,17 @@ impl Lang {
             "Configurez la barre système, la langue et l'apparence",
         )
     }
+    pub fn autostart_title(self) -> &'static str {
+        self.pick("Start on Login", "Iniciar com o Sistema", "Iniciar con el sistema", "Démarrer à l'ouverture de session")
+    }
+    pub fn autostart_sub(self) -> &'static str {
+        self.pick(
+            "Launch automatically in the system tray when you log in",
+            "Abrir automaticamente na bandeja ao iniciar a sessão",
+            "Abrir automáticamente en la bandeja al iniciar sesión",
+            "Lancer automatiquement dans la barre système à l'ouverture de session",
+        )
+    }
     pub fn persist_tray_title(self) -> &'static str {
         self.pick("Persist in System Tray", "Manter na Bandeja (Tray)", "Mantener en la bandeja (Tray)", "Rester dans la barre système")
     }

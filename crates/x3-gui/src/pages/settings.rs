@@ -75,6 +75,21 @@ pub fn build(
         )
     };
 
+    let autostart_row = adw::SwitchRow::builder()
+        .title(lang.autostart_title())
+        .subtitle(lang.autostart_sub())
+        .active(crate::autostart::is_enabled())
+        .build();
+    {
+        let toast_fn = on_toast.clone();
+        autostart_row.connect_active_notify(move |row| {
+            if let Err(err) = crate::autostart::set_enabled(row.is_active()) {
+                toast_fn(err.to_string());
+            }
+        });
+    }
+    app_group.add(&autostart_row);
+
     let tray_row = adw::SwitchRow::builder()
         .title(lang.persist_tray_title())
         .subtitle(lang.persist_tray_sub())
