@@ -15,6 +15,19 @@ use crate::pages::{buttons_macros, performance, power, settings};
 use crate::state::AppState;
 use crate::tray::{TrayCommand, TrayController};
 
+const ICON_DARK_THEME: &str = "io.github.attackshark.X3";
+const ICON_LIGHT_THEME: &str = "io.github.attackshark.X3-light";
+
+fn sync_window_icon(window: &adw::ApplicationWindow, is_dark: bool) {
+    let icon_name = if is_dark {
+        ICON_DARK_THEME
+    } else {
+        ICON_LIGHT_THEME
+    };
+    gtk4::Window::set_default_icon_name(icon_name);
+    window.set_icon_name(Some(icon_name));
+}
+
 /// Construct and wire the main Attack Shark X3 configuration window.
 pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
     let state = AppState::new();
@@ -80,8 +93,9 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
 
     let apply_btn = gtk4::Button::builder()
         .label("Apply")
+        .sensitive(false)
         .css_classes(["suggested-action"])
-        .tooltip_text("Write settings to Attack Shark X3 and save locally")
+        .tooltip_text("Write modified mouse settings to the Attack Shark X3")
         .build();
 
     let reset_btn = gtk4::Button::builder()
@@ -121,22 +135,36 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         .content(&toast_overlay)
         .build();
 
+    // Wire smart Apply sensitivity: enabled ONLY when mouse hardware settings change
+    {
+        let apply_c = apply_btn.clone();
+        state.borrow_mut().set_dirty_callback(Rc::new(move |has_changes| {
+            apply_c.set_sensitive(has_changes);
+        }));
+    }
+
     // =========================================================================
     // System Tray Service (StatusNotifierItem) with Live Battery Hover Tooltip
     // =========================================================================
     let (tray_tx, tray_rx) = mpsc::channel::<TrayCommand>();
     let style_mgr = adw::StyleManager::default();
+    sync_window_icon(&window, style_mgr.is_dark());
     let tray = Rc::new(RefCell::new(TrayController::spawn(
         tray_tx,
         &initial_snap,
         !style_mgr.is_dark(),
     )));
 
-    // Keep tray icon color synced with theme changes
+    // Keep window header icon & tray icon color synced with light/dark theme changes
     {
         let tray_c = tray.clone();
+        let win_weak = window.downgrade();
         style_mgr.connect_dark_notify(move |mgr| {
-            tray_c.borrow_mut().set_use_dark_icon(!mgr.is_dark());
+            let dark = mgr.is_dark();
+            tray_c.borrow_mut().set_use_dark_icon(!dark);
+            if let Some(win) = win_weak.upgrade() {
+                sync_window_icon(&win, dark);
+            }
         });
     }
 
@@ -224,6 +252,11 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         let toast = toast_overlay.clone();
         let apply_c = apply_btn.clone();
         apply_btn.connect_clicked(move |_| {
+            if !st.borrow().has_mouse_changes() {
+                toast.add_toast(adw::Toast::new("No mouse settings changed"));
+                return;
+            }
+
             let (profile, macros_vec, dev_arc) = {
                 let s = st.borrow();
                 (
@@ -259,22 +292,21 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
             let st_done = st.clone();
             glib::timeout_add_local(Duration::from_millis(50), move || match rx.try_recv() {
                 Ok(Ok(msg)) => {
-                    st_done.borrow_mut().dirty = false;
-                    apply_done.set_sensitive(true);
                     apply_done.set_label("Apply");
+                    st_done.borrow_mut().mark_applied();
                     toast_done.add_toast(adw::Toast::new(&msg));
                     glib::ControlFlow::Break
                 }
                 Ok(Err(err)) => {
-                    apply_done.set_sensitive(true);
                     apply_done.set_label("Apply");
+                    st_done.borrow().notify_mouse_changed();
                     toast_done.add_toast(adw::Toast::new(&err));
                     glib::ControlFlow::Break
                 }
                 Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
                 Err(mpsc::TryRecvError::Disconnected) => {
-                    apply_done.set_sensitive(true);
                     apply_done.set_label("Apply");
+                    st_done.borrow().notify_mouse_changed();
                     glib::ControlFlow::Break
                 }
             });
@@ -294,8 +326,8 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
                 let mut defaults = MouseProfile::default();
                 defaults.name = name;
                 *s.config.active_profile_mut() = defaults;
-                s.dirty = true;
                 let _ = s.config.save_default();
+                s.notify_mouse_changed();
             }
             toast.add_toast(adw::Toast::new(
                 "Profile reset to factory defaults — reopen or click Apply to sync to mouse",

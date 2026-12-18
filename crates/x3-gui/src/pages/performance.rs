@@ -49,7 +49,7 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
             if let Some(&rate) = PollingRate::ALL.get(idx) {
                 let mut s = st.borrow_mut();
                 s.config.active_profile_mut().polling_rate = rate;
-                s.dirty = true;
+                s.notify_mouse_changed();
             }
         });
     }
@@ -71,7 +71,7 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
             } else {
                 LiftOffDistance::Mm2
             };
-            s.dirty = true;
+            s.notify_mouse_changed();
         });
     }
     sensor_group.add(&lod_row);
@@ -87,7 +87,7 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
         debounce_row.connect_value_notify(move |row| {
             let mut s = st.borrow_mut();
             s.config.active_profile_mut().debounce_ms = row.value().round() as u8;
-            s.dirty = true;
+            s.notify_mouse_changed();
         });
     }
     sensor_group.add(&debounce_row);
@@ -103,7 +103,7 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
         msync_row.connect_active_notify(move |row| {
             let mut s = st.borrow_mut();
             s.config.active_profile_mut().motion_sync = row.is_active();
-            s.dirty = true;
+            s.notify_mouse_changed();
         });
     }
     sensor_group.add(&msync_row);
@@ -119,7 +119,7 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
         ripple_row.connect_active_notify(move |row| {
             let mut s = st.borrow_mut();
             s.config.active_profile_mut().ripple_control = row.is_active();
-            s.dirty = true;
+            s.notify_mouse_changed();
         });
     }
     sensor_group.add(&ripple_row);
@@ -135,7 +135,7 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
         angle_row.connect_active_notify(move |row| {
             let mut s = st.borrow_mut();
             s.config.active_profile_mut().angle_snap = row.is_active();
-            s.dirty = true;
+            s.notify_mouse_changed();
         });
     }
     sensor_group.add(&angle_row);
@@ -169,7 +169,7 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
         active_stage_row.connect_selected_notify(move |row| {
             let mut s = st.borrow_mut();
             s.config.active_profile_mut().active_dpi_index = row.selected() as usize;
-            s.dirty = true;
+            s.notify_mouse_changed();
         });
     }
     dpi_group.add(&active_stage_row);
@@ -204,7 +204,7 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
                 spin_clone.set_sensitive(on);
                 let mut s = st.borrow_mut();
                 s.config.active_profile_mut().dpi_stages[idx].enabled = on;
-                s.dirty = true;
+                s.notify_mouse_changed();
             });
         }
 
@@ -218,7 +218,7 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
                 }
                 let mut s = st.borrow_mut();
                 s.config.active_profile_mut().dpi_stages[idx].dpi = snapped;
-                s.dirty = true;
+                s.notify_mouse_changed();
             });
         }
 

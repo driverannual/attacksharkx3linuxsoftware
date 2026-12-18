@@ -25,12 +25,16 @@ install -Dm644 "assets/$APP_ID.desktop" "$APP_DIR/$APP_ID.desktop"
 echo "==> Installing hicolor icons to $ICON_DIR..."
 install -Dm644 "assets/icons/hicolor/scalable/apps/$APP_ID.svg" \
     "$ICON_DIR/scalable/apps/$APP_ID.svg"
+install -Dm644 "assets/icons/hicolor/scalable/apps/$APP_ID-light.svg" \
+    "$ICON_DIR/scalable/apps/$APP_ID-light.svg"
 install -Dm644 "assets/icons/hicolor/symbolic/apps/$APP_ID-symbolic.svg" \
     "$ICON_DIR/symbolic/apps/$APP_ID-symbolic.svg"
 
 for sz in 16 24 32 48 64 128 256 512; do
     install -Dm644 "assets/icons/hicolor/${sz}x${sz}/apps/$APP_ID.png" \
         "$ICON_DIR/${sz}x${sz}/apps/$APP_ID.png"
+    install -Dm644 "assets/icons/hicolor/${sz}x${sz}/apps/$APP_ID-light.png" \
+        "$ICON_DIR/${sz}x${sz}/apps/$APP_ID-light.png"
 done
 
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then

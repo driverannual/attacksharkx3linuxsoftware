@@ -1,33 +1,67 @@
-# Attack Shark X3 — Linux Driver, CLI & GTK4/libadwaita App
+# Attack Shark X3 — Linux Software & Driver
 
-Native open-source Linux driver, scriptable CLI, and GNOME/libadwaita configuration app for the **Attack Shark X3** gaming mouse (Wired USB `1D57:FA61` and 2.4 GHz Wireless Dongle `1D57:FA60`), built in pure Rust using the reverse-engineered USB HID protocol.
+> **Disclaimer:** This is an independent, community-developed open-source project licensed under **GNU GPL v3.0**. It is **not** affiliated with, endorsed by, or associated with Attack Shark or its parent company.
 
-## Architecture (Modular Cargo Workspace)
+A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration app for the **Attack Shark X3** gaming mouse (**Wired USB `1D57:FA61`** and **2.4 GHz Wireless Dongle `1D57:FA60`**), written in pure Rust from the reverse-engineered USB HID protocol (documented in [docs/PROTOCOL.md](docs/PROTOCOL.md)).
+
+---
+
+## Features
+
+### Desktop App (`attack-shark-x3-gui`)
+- **System Tray Persistence:** Minimizes to the Linux system tray (`StatusNotifierItem` / AppIndicator) with a **live battery hover tooltip** (e.g. `Battery - 70%`) that updates automatically as battery status arrives. Can be enabled/disabled anytime in **Settings**.
+- **Smart Apply (No Unnecessary Hardware Writes):** The **Apply** button only activates when actual mouse hardware settings have changed — changing app preferences like theme or tray persistence never overwrites your mouse flash memory.
+- **Performance:**
+  - Up to **8 DPI stages** (`50–26,000 DPI` in `50 DPI` increments) + active stage selector
+  - **Polling Rate:** `125 Hz`, `250 Hz`, `500 Hz`, `1000 Hz`
+  - **PAW3395 Sensor Controls:** Lift-Off Distance (`1 mm` / `2 mm`), Motion Sync, Ripple Control, Angle Snapping
+  - **Key Debounce:** `4–50 ms` (`2 ms` increments)
+- **Buttons and Macros:**
+  - Remap physical buttons & scroll wheel to mouse actions, DPI controls, media keys, or hardware macros
+  - Built-in **Macro Library & Step Editor** (up to 46 steps, repeat modes, automatic 3×64-byte `Report 0x09` USB chunking)
+- **Power:**
+  - Live connection status (Wired / 2.4 GHz / Sleeping) and battery level gauge (`10%–100%`)
+  - **Sleep Timer** (`0.5–30.0 min`) and **Deep Sleep Timer** (`1–60 min`)
+- **Settings & About:**
+  - Toggle **Persist in System Tray** on close
+  - **Theme Selector:** `Follow System`, `Light`, or `Dark` with theme-adaptive app logo & window icon
+  - Local JSON persistence at `~/.config/attack-shark-x3/config.json`
+
+*(Note: RGB/LED controls are intentionally omitted because the Attack Shark X3 hardware does not have RGB LEDs.)*
+
+### Headless CLI (`attack-shark-x3-cli`)
+- Scriptable control for DPI, polling rate, LOD, sensor toggles, debounce, sleep timers, button remapping, and live battery queries (ideal for **Waybar**, **Polybar**, **Hyprland**, **Sway**, or `systemd`).
+
+---
+
+## Project Architecture
 
 ```text
-Attack Shark X3 Linux Driver/
+.
+├── Cargo.toml                         # Modular Cargo workspace
+├── docs/
+│   └── PROTOCOL.md                    # Full reverse-engineered USB HID & BLE protocol spec
 ├── crates/
-│   ├── x3-core/   # Zero-GUI hardware library: HID protocol, packets, checksums,
-│   │              # button/keycode tables, hidraw transport, 2.4 GHz ACK, JSON config
-│   ├── x3-cli/    # Headless CLI (`attack-shark-x3-cli`) for scripts / Waybar / systemd
-│   └── x3-gui/    # Native GTK4 + libadwaita GUI (`attack-shark-x3-gui`)
+│   ├── x3-core/                       # Pure Rust protocol, hidraw transport, 2.4 GHz ACK, JSON config
+│   ├── x3-cli/                        # Headless CLI binary (`attack-shark-x3-cli`)
+│   └── x3-gui/                        # GTK4 + libadwaita GUI + System Tray (`attack-shark-x3-gui`)
+│       └── src/
+│           ├── main.rs                # Single-instance AdwApplication entry point
+│           ├── window.rs              # Main window, smart Apply, adaptive window icon, telemetry loop
+│           ├── tray.rs                # StatusNotifierItem tray icon + live battery tooltip
+│           ├── state.rs               # Shared state & hardware change diffing
+│           └── pages/
+│               ├── performance.rs     # Sensor, polling rate, debounce & DPI stages
+│               ├── buttons_macros.rs  # Combined button remapping + macro editor
+│               ├── power.rs           # Live battery gauge & sleep timers
+│               └── settings.rs        # Tray toggle, theme switcher, adaptive logo & About
 ├── assets/
-│   ├── icons/hicolor/                   # Custom Attack Shark X3 SVG + PNG icons
-│   ├── io.github.attackshark.X3.desktop # Desktop launcher entry
-│   └── 99-attack-shark-x3.rules         # Non-root Linux udev rules
+│   ├── icons/hicolor/                 # Adaptive light/dark SVG & PNG hicolor icons
+│   ├── io.github.attackshark.X3.desktop
+│   └── 99-attack-shark-x3.rules       # Non-root Linux udev rules (1D57:FA61 & 1D57:FA60)
 └── scripts/
-    └── install.sh                       # One-step build & install script
+    └── install.sh                     # Build & install binaries, icons, .desktop, and udev rules
 ```
-
-### Supported Features
-- **Wired USB (`1D57:FA61`)** and **2.4 GHz Wireless Dongle (`1D57:FA60`)** with automatic ACK retries (`0x5010`)
-- **System Tray Persistence:** Minimizes to the Linux system tray (StatusNotifierItem / AppIndicator) with a live battery hover tooltip (e.g. `Battery - 70%`) that updates automatically (configurable in Settings)
-- **Performance:** Up to 8 DPI stages (`50–26,000 DPI` in `50 DPI` steps), Polling Rate (`125 / 250 / 500 / 1000 Hz`), Lift-Off Distance (`1 mm` / `2 mm`), Motion Sync, Ripple Control, Angle Snapping, and Key Debounce (`4–50 ms`)
-- **Buttons and Macros:** Physical button & scroll remapping + hardware macro editor (up to 46 steps, chunked `Report 0x09` upload)
-- **Power:** Live 2.4 GHz battery percentage (`10%–100%`) & sleep/wake status, Sleep Timer (`0.5–30.0 min`), Deep Sleep Timer (`1–60 min`)
-- **Settings & Appearance:** Follow System / Light / Dark theme switching with theme-adaptive logo, tray persistence toggle, and local config persistence (`~/.config/attack-shark-x3/config.json`)
-
-> **Disclaimer:** This is an independent, community-developed open-source project licensed under **GPL-3.0**. It has no affiliation, endorsement, or relationship with Attack Shark or its parent company.
 
 ---
 
@@ -50,53 +84,65 @@ sudo apt install cargo rustc libgtk-4-dev libadwaita-1-dev pkg-config
 
 ---
 
-## Quick Install
+## Installation
+
+Clone and run the installer script (compiles release binaries, installs to `~/.local/bin`, installs hicolor icons + `.desktop` launcher, and configures `udev` rules):
 
 ```bash
+git clone https://github.com/driverannual/attacksharkx3linuxsoftware.git
+cd attacksharkx3linuxsoftware
 ./scripts/install.sh
 ```
 
-Or build and run directly without installing:
+Unplug and replug your mouse (or 2.4 GHz dongle) once after installing the `udev` rules, then launch:
 
 ```bash
-# Install udev rules once for non-root access
-sudo cp assets/99-attack-shark-x3.rules /etc/udev/rules.d/
-sudo udevadm control --reload-rules && sudo udevadm trigger
-
-# Run unit tests (protocol packet & checksum verification)
-cargo test --workspace
-
-# Launch the GTK4 + libadwaita app
-cargo run --release -p x3-gui
+attack-shark-x3-gui
 ```
 
 ---
 
-## CLI Examples
+## CLI Usage Examples
 
 ```bash
 # Show detected mouse & active profile
 attack-shark-x3-cli status
 
-# Live wireless battery percentage (great for Waybar/Polybar)
+# Print raw wireless battery percentage (great for Waybar/Polybar)
 attack-shark-x3-cli battery --raw
 
-# Set Stage 2 to 1600 DPI with green LED and activate it
-attack-shark-x3-cli dpi --stage 2 --value 1600 --color '#00FF00' --activate
+# Configure DPI stage 2 to 1600 DPI and activate it
+attack-shark-x3-cli dpi --stage 2 --value 1600 --activate
 
 # Set polling rate to 1000 Hz
 attack-shark-x3-cli polling 1000
 
-# Enable Motion Sync and set 1 mm LOD
+# Enable Motion Sync and set 1 mm lift-off distance
 attack-shark-x3-cli sensor --lod 1 --motion-sync true --ripple false --angle-snap false
 
 # Set 4 ms click debounce
 attack-shark-x3-cli debounce 4
 
-# Remap Side Forward to Ctrl+C
-attack-shark-x3-cli button forward shortcut:ctrl+c
-
-# Push saved profile to mouse / Reset to factory defaults
+# Push saved profile / Reset to factory defaults
 attack-shark-x3-cli apply --full
 attack-shark-x3-cli reset
 ```
+
+---
+
+## Development & Testing
+
+```bash
+# Run protocol & checksum unit tests
+cargo test --workspace
+
+# Run GUI directly without installing
+cargo run -p x3-gui
+```
+
+---
+
+## Author & License
+
+- **Author:** [@driverannual](https://github.com/driverannual)
+- **License:** [GNU General Public License v3.0](LICENSE)

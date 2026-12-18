@@ -107,7 +107,7 @@ pub fn build(state: SharedState) -> PowerPageHandles {
             let steps = (row.value() * 2.0).round().clamp(1.0, 60.0) as u8;
             let mut s = st.borrow_mut();
             s.config.active_profile_mut().sleep_time_half_min = steps;
-            s.dirty = true;
+            s.notify_mouse_changed();
         });
     }
     power_group.add(&sleep_row);
@@ -122,7 +122,7 @@ pub fn build(state: SharedState) -> PowerPageHandles {
             let mut s = st.borrow_mut();
             s.config.active_profile_mut().deep_sleep_min =
                 row.value().round().clamp(1.0, 60.0) as u8;
-            s.dirty = true;
+            s.notify_mouse_changed();
         });
     }
     power_group.add(&deep_sleep_row);

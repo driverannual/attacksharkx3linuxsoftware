@@ -70,7 +70,7 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
                     s.config
                         .active_profile_mut()
                         .set_button(phys_btn, action.clone());
-                    s.dirty = true;
+                    s.notify_mouse_changed();
                 }
             });
         }
@@ -102,6 +102,7 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
 
     let macro_list_box = gtk4::ListBox::builder()
         .selection_mode(gtk4::SelectionMode::Single)
+        .margin_top(12)
         .css_classes(["boxed-list"])
         .build();
     manage_group.add(&macro_list_box);
@@ -152,10 +153,12 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
     let add_tap_btn = gtk4::Button::builder()
         .label("Add Key Tap")
         .valign(gtk4::Align::Center)
+        .margin_start(6)
         .build();
     let clear_btn = gtk4::Button::builder()
         .label("Clear Steps")
         .valign(gtk4::Align::Center)
+        .margin_start(6)
         .css_classes(["destructive-action"])
         .build();
     step_actions_row.add_suffix(&add_tap_btn);
@@ -171,6 +174,7 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
     let bind_apply = gtk4::Button::builder()
         .label("Bind")
         .valign(gtk4::Align::Center)
+        .margin_start(8)
         .css_classes(["suggested-action"])
         .build();
     bind_btn_row.add_suffix(&bind_apply);
@@ -178,6 +182,7 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
 
     let steps_list_box = gtk4::ListBox::builder()
         .selection_mode(gtk4::SelectionMode::None)
+        .margin_top(12)
         .css_classes(["boxed-list"])
         .build();
     editor_group.add(&steps_list_box);
@@ -272,7 +277,7 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
                         let mut s = st_del.borrow_mut();
                         if idx < s.config.macros.len() {
                             s.config.macros.remove(idx);
-                            s.dirty = true;
+                            s.notify_mouse_changed();
                         }
                     }
                     *sel_del.borrow_mut() = None;
@@ -328,7 +333,7 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
                     return;
                 }
                 s.config.macros.push(MacroDefinition::new(name));
-                s.dirty = true;
+                s.notify_mouse_changed();
                 s.config.macros.len() - 1
             };
             entry.set_text("");
@@ -373,7 +378,7 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
                         is_down: false,
                         delay_ms: delay,
                     });
-                    s.dirty = true;
+                    s.notify_mouse_changed();
                 }
             }
             refresh_m();
@@ -392,7 +397,7 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
                 let mut s = st.borrow_mut();
                 if let Some(m) = s.config.macros.get_mut(idx) {
                     m.events.clear();
-                    s.dirty = true;
+                    s.notify_mouse_changed();
                 }
             }
             refresh_m();
@@ -425,7 +430,7 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
                             macro_name: name.clone(),
                         },
                     );
-                    s.dirty = true;
+                    s.notify_mouse_changed();
                 }
                 if let Some(r) = row_weak.upgrade() {
                     r.set_subtitle(&format!("Bound macro '{name}' → {}", phys_btn.label()));
