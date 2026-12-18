@@ -20,7 +20,7 @@ jobs:
     name: Cargo Test & Metadata Validation
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install system dependencies
         run: |
@@ -46,7 +46,7 @@ jobs:
     needs: test
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install build dependencies
         run: |
@@ -70,7 +70,7 @@ jobs:
           cargo deb -p x3-gui --no-build -o dist/
 
       - name: Upload .deb artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: package-deb
           path: dist/*.deb
@@ -95,13 +95,13 @@ jobs:
             pkgconf-pkg-config \
             rpm-build
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Build & package .rpm
         run: ./scripts/build-rpm.sh
 
       - name: Upload .rpm artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: package-rpm
           path: dist/*.rpm
@@ -111,7 +111,7 @@ jobs:
     needs: test
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install build & GTK4 deployment dependencies
         run: |
@@ -131,7 +131,7 @@ jobs:
         run: ./scripts/build-appimage.sh
 
       - name: Upload AppImage artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: package-appimage
           path: dist/*.AppImage
@@ -155,7 +155,7 @@ jobs:
             hicolor-icon-theme \
             pkgconf
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Build & package .pkg.tar.zst
         run: |
@@ -163,7 +163,7 @@ jobs:
           ./scripts/build-arch.sh
 
       - name: Upload .pkg.tar.zst artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: package-arch
           path: dist/*.pkg.tar.zst
@@ -174,10 +174,10 @@ jobs:
     needs: [deb, rpm, arch, appimage]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Download all built package artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           path: release-assets
           merge-multiple: true
