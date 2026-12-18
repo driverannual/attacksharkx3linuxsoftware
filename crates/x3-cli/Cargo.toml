@@ -1,0 +1,15 @@
+[package]
+name = "x3-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Command-line driver utility for the Attack Shark X3 mouse on Linux"
+
+[[bin]]
+name = "attack-shark-x3-cli"
+path = "src/main.rs"
+
+[dependencies]
+x3-core.workspace = true
+clap.workspace = true
+serde_json.workspace = true

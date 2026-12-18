@@ -1,0 +1,91 @@
+//! Local JSON configuration persistence (`~/.config/attack-shark-x3/config.json`).
+//!
+//! Because the Attack Shark X3 firmware is write-only for configuration (the
+//! official software never reads settings back with `GetFeature`), local
+//! persistence is the source of truth for profiles and macros.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::Result;
+use crate::profile::{MacroDefinition, MouseProfile};
+
+/// Root configuration stored on disk.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppConfig {
+    pub active_profile_index: usize,
+    pub profiles: Vec<MouseProfile>,
+    pub macros: Vec<MacroDefinition>,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            active_profile_index: 0,
+            profiles: vec![MouseProfile::default()],
+            macros: Vec::new(),
+        }
+    }
+}
+
+impl AppConfig {
+    /// Default XDG config path: `$XDG_CONFIG_HOME/attack-shark-x3/config.json`
+    /// or `~/.config/attack-shark-x3/config.json`.
+    pub fn default_path() -> PathBuf {
+        let base = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
+        base.join("attack-shark-x3").join("config.json")
+    }
+
+    /// Load config from disk, returning [`AppConfig::default()`] if it does not exist yet.
+    pub fn load_default() -> Result<Self> {
+        Self::load_from(&Self::default_path())
+    }
+
+    /// Load config from a specific path.
+    pub fn load_from(path: &Path) -> Result<Self> {
+        if !path.exists() {
+            return Ok(Self::default());
+        }
+        let raw = fs::read_to_string(path)?;
+        let mut cfg: AppConfig = serde_json::from_str(&raw)?;
+        if cfg.profiles.is_empty() {
+            cfg.profiles.push(MouseProfile::default());
+        }
+        if cfg.active_profile_index >= cfg.profiles.len() {
+            cfg.active_profile_index = 0;
+        }
+        Ok(cfg)
+    }
+
+    /// Save config to the default XDG path.
+    pub fn save_default(&self) -> Result<()> {
+        self.save_to(&Self::default_path())
+    }
+
+    /// Atomically write config JSON to a specific path.
+    pub fn save_to(&self, path: &Path) -> Result<()> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let json = serde_json::to_string_pretty(self)?;
+        let tmp = path.with_extension("json.tmp");
+        fs::write(&tmp, json)?;
+        fs::rename(&tmp, path)?;
+        Ok(())
+    }
+
+    pub fn active_profile(&self) -> &MouseProfile {
+        &self.profiles[self.active_profile_index.min(self.profiles.len() - 1)]
+    }
+
+    pub fn active_profile_mut(&mut self) -> &mut MouseProfile {
+        let idx = self.active_profile_index.min(self.profiles.len() - 1);
+        &mut self.profiles[idx]
+    }
+
+    pub fn find_macro(&self, name: &str) -> Option<&MacroDefinition> {
+        self.macros.iter().find(|m| m.name == name)
+    }
+}
