@@ -1,11 +1,6 @@
-//! Pure USB HID packet builders and incoming Report `0x03` parser for the
-//! Attack Shark X3 mouse (bit-exact match to `X3.exe` @ `0x4132D0..0x414815`).
-
 use crate::constants::*;
 use crate::profile::{MacroDefinition, MouseProfile, PollingRate};
 
-/// Compute the 16-bit big-endian additive checksum used across Reports
-/// `0x04`, `0x05`, `0x08`, and `0x09`.
 #[inline]
 pub fn checksum16(slice: &[u8]) -> [u8; 2] {
     let sum: u16 = slice
@@ -14,7 +9,6 @@ pub fn checksum16(slice: &[u8]) -> [u8; 2] {
     sum.to_be_bytes()
 }
 
-/// Build Report `0x0C` — Full profile sync preamble (10 bytes).
 pub fn build_sync_preamble() -> [u8; 10] {
     [
         report_id::SYNC_PREAMBLE,
@@ -30,11 +24,10 @@ pub fn build_sync_preamble() -> [u8; 10] {
     ]
 }
 
-/// Build Report `0x04` — DPI stages, LOD, sensor toggles, and DPI LED colors (56 bytes).
 pub fn build_dpi_sensor_report(profile: &MouseProfile) -> [u8; 56] {
     let mut buf = [0u8; 56];
     buf[0] = report_id::DPI_SENSOR;
-    buf[1] = 0x38; // 56 bytes
+    buf[1] = 0x38;
     buf[2] = 0x01;
     buf[3] = profile.lod.wire_byte();
     buf[4] = u8::from(profile.ripple_control);
@@ -68,7 +61,6 @@ pub fn build_dpi_sensor_report(profile: &MouseProfile) -> [u8; 56] {
     buf
 }
 
-/// Build Report `0x05` — Lighting mode/color, sleep timers, and key debounce (15 bytes).
 pub fn build_light_power_debounce_report(profile: &MouseProfile) -> [u8; 15] {
     let mut buf = [0u8; 15];
     let mode = profile.light_mode.wire_nibble();
@@ -82,7 +74,7 @@ pub fn build_light_power_debounce_report(profile: &MouseProfile) -> [u8; 15] {
     };
 
     buf[0] = report_id::LIGHT_POWER;
-    buf[1] = 0x0F; // 15 bytes
+    buf[1] = 0x0F;
     buf[2] = 0x01;
     buf[3] = mode << 4;
     buf[4] = (deep_sleep & 0xF0) | speed_inv;
@@ -99,7 +91,6 @@ pub fn build_light_power_debounce_report(profile: &MouseProfile) -> [u8; 15] {
     buf
 }
 
-/// Build Report `0x06` — Polling rate (9 bytes; USB & 2.4 GHz only).
 pub fn build_polling_rate_report(rate: PollingRate) -> [u8; 9] {
     let interval = rate.interval_ms();
     [
@@ -115,11 +106,10 @@ pub fn build_polling_rate_report(rate: PollingRate) -> [u8; 9] {
     ]
 }
 
-/// Build Report `0x08` — 18 button bindings (59 bytes).
 pub fn build_button_map_report(profile: &MouseProfile) -> [u8; 59] {
     let mut buf = [0u8; 59];
     buf[0] = report_id::BUTTON_MAP;
-    buf[1] = 0x3B; // 59 bytes
+    buf[1] = 0x3B;
     buf[2] = 0x01;
 
     for (slot_idx, action) in profile.buttons.iter().enumerate() {
@@ -135,11 +125,10 @@ pub fn build_button_map_report(profile: &MouseProfile) -> [u8; 59] {
     buf
 }
 
-/// Build logical Report `0x09` — Macro payload (131 bytes before 3x64-byte USB chunking).
 pub fn build_macro_logical_report(button_slot_1based: u8, macro_def: &MacroDefinition) -> [u8; 131] {
     let mut buf = [0u8; 131];
     buf[0] = report_id::MACRO;
-    buf[1] = 0x83; // 131 bytes
+    buf[1] = 0x83;
     buf[2] = button_slot_1based;
     buf[3] = macro_def.macro_type;
     let rmode = macro_def.repeat_mode as u8;
@@ -170,7 +159,7 @@ pub fn build_macro_logical_report(button_slot_1based: u8, macro_def: &MacroDefin
             if extra_pairs < MAX_EXTRA_LONG_DELAY_PAIRS && out_pos + 2 <= 129 {
                 extra_pairs += 1;
                 buf[out_pos] = mult200;
-                buf[out_pos + 1] = 0x03; // Long-delay sentinel
+                buf[out_pos + 1] = 0x03;
                 out_pos += 2;
             }
         } else {
@@ -191,8 +180,6 @@ pub fn build_macro_logical_report(button_slot_1based: u8, macro_def: &MacroDefin
     buf
 }
 
-/// Split a 131-byte logical macro report into the 3 x 64-byte HID Feature report chunks
-/// sent over Wired USB or 2.4 GHz Wireless (`X3.exe` @ `0x4135BB..0x41386B`).
 pub fn chunk_macro_report(logical: &[u8; 131], is_wireless: bool) -> [[u8; 64]; 3] {
     let mut padded = [0u8; 180];
     padded[..128].copy_from_slice(&logical[3..131]);
@@ -201,38 +188,28 @@ pub fn chunk_macro_report(logical: &[u8; 131], is_wireless: bool) -> [[u8; 64]; 
     for (idx, chunk) in chunks.iter_mut().enumerate() {
         chunk[0] = report_id::MACRO;
         chunk[1] = if is_wireless && idx == 2 { 0x0C } else { 0x40 };
-        chunk[2] = logical[2]; // 1-based button slot
+        chunk[2] = logical[2];
         chunk[3] = idx as u8;
         chunk[4..64].copy_from_slice(&padded[idx * 60..(idx + 1) * 60]);
     }
     chunks
 }
 
-/// Decoded device-to-host notification from USB Input Report `0x03` (or BLE `0xFEE4`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeviceEvent {
-    /// Active DPI stage changed on the mouse (0-based index `0..8`).
     DpiStageChanged { stage_index: usize },
-    /// Polling rate index changed on the mouse.
     PollingRateChanged { raw_value: u16 },
-    /// 2.4 GHz wireless status heartbeat.
     WirelessStatus {
         awake: bool,
         battery_percent: Option<u8>,
     },
-    /// 2.4 GHz command acknowledgement (`acked == true` when `low_byte == 0`).
     WirelessAck { acked: bool },
-    /// Battery level update (`10..=100` percent).
     BatteryLevel { percent: u8 },
-    /// Lighting mode changed (`0..=7`).
     LightModeChanged { mode: u8 },
-    /// Onboard profile changed (`1..=5`).
     ProfileChanged { profile_index: u8 },
-    /// Unrecognized event ID.
     Unknown { event_id: u16, event_data: u16 },
 }
 
-/// Parse a USB Input Report buffer (starting with Report ID `0x03`).
 pub fn parse_usb_input_report(report: &[u8]) -> Option<DeviceEvent> {
     if report.len() < 5 || report[0] != report_id::EVENT {
         return None;
@@ -242,7 +219,6 @@ pub fn parse_usb_input_report(report: &[u8]) -> Option<DeviceEvent> {
     Some(decode_event(id, data))
 }
 
-/// Parse a raw 4-byte BLE GATT notification payload from characteristic `0xFEE4`.
 pub fn parse_ble_notification(data: &[u8]) -> Option<DeviceEvent> {
     if data.len() < 4 {
         return None;
@@ -252,7 +228,6 @@ pub fn parse_ble_notification(data: &[u8]) -> Option<DeviceEvent> {
     Some(decode_event(id, val))
 }
 
-/// Decode `(event_id, event_data)` pair into a typed [`DeviceEvent`].
 pub fn decode_event(id: u16, data: u16) -> DeviceEvent {
     match id {
         event_id::DPI_CHANGED if (1..=8).contains(&data) => DeviceEvent::DpiStageChanged {
@@ -309,15 +284,12 @@ mod tests {
         assert_eq!(pkt[0], 0x04);
         assert_eq!(pkt[1], 0x38);
         assert_eq!(pkt[2], 0x01);
-        assert_eq!(pkt[3], 0x00); // 1 mm LOD
-        assert_eq!(pkt[5], 0x3F); // 6 stages enabled
-        // Stage 1: 800 DPI -> step 16 -> raw 15 (0x000F)
+        assert_eq!(pkt[3], 0x00);
+        assert_eq!(pkt[5], 0x3F);
         assert_eq!(pkt[8], 0x0F);
         assert_eq!(pkt[16], 0x00);
-        // Stage 6: 26000 DPI -> step 520 -> raw 519 (0x0207)
         assert_eq!(pkt[13], 0x07);
         assert_eq!(pkt[21], 0x02);
-        // Active stage 2 (1-based)
         assert_eq!(pkt[24], 0x02);
         assert_eq!(pkt[49], 0x01);
         assert_eq!([pkt[50], pkt[51]], checksum16(&pkt[3..50]));
@@ -329,12 +301,11 @@ mod tests {
         let pkt = build_light_power_debounce_report(&profile);
         assert_eq!(pkt[0], 0x05);
         assert_eq!(pkt[1], 0x0F);
-        assert_eq!(pkt[3], 0x00); // Light off
-        // deep_sleep=10 (0x0A), breath_speed=6 -> 9-6=3
+        assert_eq!(pkt[3], 0x00);
         assert_eq!(pkt[4], 0x03);
-        assert_eq!(pkt[5], 0xA8); // (0x0A << 4) | 0x08
-        assert_eq!(pkt[9], 0x01); // 0.5 min sleep
-        assert_eq!(pkt[10], 0x04); // 8 ms debounce
+        assert_eq!(pkt[5], 0xA8);
+        assert_eq!(pkt[9], 0x01);
+        assert_eq!(pkt[10], 0x04);
         assert_eq!([pkt[11], pkt[12]], checksum16(&pkt[3..11]));
     }
 
@@ -344,9 +315,9 @@ mod tests {
         let pkt = build_button_map_report(&profile);
         assert_eq!(pkt[0], 0x08);
         assert_eq!(pkt[1], 0x3B);
-        assert_eq!(&pkt[3..6], &[0x02, 0x00, 0x00]); // Left
-        assert_eq!(&pkt[6..9], &[0x03, 0x00, 0x00]); // Right
-        assert_eq!(&pkt[9..12], &[0x04, 0x00, 0x00]); // Middle
+        assert_eq!(&pkt[3..6], &[0x02, 0x00, 0x00]);
+        assert_eq!(&pkt[6..9], &[0x03, 0x00, 0x00]);
+        assert_eq!(&pkt[9..12], &[0x04, 0x00, 0x00]);
         assert_eq!([pkt[57], pkt[58]], checksum16(&pkt[3..57]));
     }
 
@@ -373,11 +344,9 @@ mod tests {
 
     #[test]
     fn test_parse_wireless_battery_and_ack() {
-        // 0x4010: awake=1, battery=8 -> 80%
         let evt = parse_usb_input_report(&[0x03, 0x10, 0x40, 0x01, 0x08]).unwrap();
         assert_eq!(evt, DeviceEvent::WirelessStatus { awake: true, battery_percent: Some(80) });
 
-        // 0x5010: ACK
         let ack = parse_usb_input_report(&[0x03, 0x10, 0x50, 0x00, 0x00]).unwrap();
         assert_eq!(ack, DeviceEvent::WirelessAck { acked: true });
     }

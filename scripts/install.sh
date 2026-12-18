@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Install Attack Shark X3 Linux Driver (binaries, icons, .desktop entry, and udev rules)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

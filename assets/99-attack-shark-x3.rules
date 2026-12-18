@@ -1,11 +1,5 @@
-# Attack Shark X3 Mouse (BK3633 / Compx) — Non-root HIDRAW access
-# Install to: /etc/udev/rules.d/99-attack-shark-x3.rules
-# Reload:     sudo udevadm control --reload-rules && sudo udevadm trigger
-
-# Wired USB mode (VID 1D57, PID FA61)
 KERNEL=="hidraw*", ATTRS{idVendor}=="1d57", ATTRS{idProduct}=="fa61", MODE="0660", TAG+="uaccess"
 SUBSYSTEM=="usb", ATTRS{idVendor}=="1d57", ATTRS{idProduct}=="fa61", MODE="0660", TAG+="uaccess"
 
-# 2.4 GHz Wireless Dongle mode (VID 1D57, PID FA60)
 KERNEL=="hidraw*", ATTRS{idVendor}=="1d57", ATTRS{idProduct}=="fa60", MODE="0660", TAG+="uaccess"
 SUBSYSTEM=="usb", ATTRS{idVendor}=="1d57", ATTRS{idProduct}=="fa60", MODE="0660", TAG+="uaccess"

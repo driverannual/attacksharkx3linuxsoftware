@@ -1,5 +1,3 @@
-# Local Flatpak build manifest (builds directly from this working directory).
-# For Flathub PR submission, use `io.github.driverannual.attacksharkx3linuxsoftware.yml` instead.
 id: io.github.driverannual.attacksharkx3linuxsoftware
 runtime: org.gnome.Platform
 runtime-version: '51'

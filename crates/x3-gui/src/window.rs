@@ -1,8 +1,3 @@
-//! Main `adw::ApplicationWindow` hosting the 5-tab ViewStack (`Performance`,
-//! `Buttons`, `Macros`, `Power`, `Settings`), live status header/banner,
-//! floating bottom unsaved-changes Apply/Cancel island, system tray with live
-//! battery tooltip, and instant i18n switching.
-
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::{mpsc, Arc};
@@ -32,7 +27,6 @@ fn sync_window_icon(window: &adw::ApplicationWindow, is_dark: bool) {
     window.set_icon_name(Some(icon_name));
 }
 
-/// Remove all existing pages from an `adw::ViewStack` and rebuild all 5 tabs in `lang`.
 #[allow(clippy::too_many_arguments)]
 fn populate_stack(
     stack: &adw::ViewStack,
@@ -103,21 +97,16 @@ fn populate_stack(
     power_handles
 }
 
-/// Construct and wire the main Attack Shark X3 configuration window.
 pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
     let state = AppState::new();
 
     let initial_lang = Lang::resolve(state.borrow().config.app_settings.language);
     let current_lang = Rc::new(Cell::new(initial_lang));
 
-    // Apply saved theme immediately before building/presenting widgets
     settings::apply_theme(state.borrow().config.app_settings.theme);
 
     let stack = adw::ViewStack::new();
 
-    // =========================================================================
-    // HeaderBar + ViewSwitcher + Reset Button (Apply lives in the bottom island)
-    // =========================================================================
     let view_switcher = adw::ViewSwitcher::builder()
         .stack(&stack)
         .policy(adw::ViewSwitcherPolicy::Wide)
@@ -140,9 +129,6 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         .build();
     header_bar.pack_end(&reset_btn);
 
-    // =========================================================================
-    // Disconnected / Asleep Banner
-    // =========================================================================
     let initial_snap = state.borrow().snapshot();
     let banner = adw::Banner::builder()
         .title(initial_lang.banner_disconnected())
@@ -154,9 +140,6 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
     content_box.append(&banner);
     content_box.append(&stack);
 
-    // =========================================================================
-    // Floating Bottom Unsaved-Changes Island (Cancel / Apply)
-    // =========================================================================
     let island_box = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Horizontal)
         .spacing(12)
@@ -224,7 +207,6 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         .content(&toast_overlay)
         .build();
 
-    // Wire floating island visibility: shown ONLY when mouse hardware settings change
     {
         let rev_c = island_revealer.clone();
         let apply_c = apply_btn.clone();
@@ -237,9 +219,6 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         }));
     }
 
-    // =========================================================================
-    // System Tray Service (StatusNotifierItem) with Live Battery Hover Tooltip
-    // =========================================================================
     let (tray_tx, tray_rx) = mpsc::channel::<TrayCommand>();
     let style_mgr = adw::StyleManager::default();
     sync_window_icon(&window, style_mgr.is_dark());
@@ -250,7 +229,6 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         initial_lang,
     )));
 
-    // Keep window header icon & tray icon color synced with light/dark theme changes
     {
         let tray_c = tray.clone();
         let win_weak = window.downgrade();
@@ -263,9 +241,6 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         });
     }
 
-    // =========================================================================
-    // Build 5 Tabs + Live Language / Import / Discard UI Rebuild
-    // =========================================================================
     let on_toast: Rc<dyn Fn(String)> = {
         let toast_c = toast_overlay.clone();
         Rc::new(move |msg: String| {
@@ -338,9 +313,6 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
     );
     *power_handles_cell.borrow_mut() = Some(initial_power);
 
-    // =========================================================================
-    // Close Button Behavior & Tray Command Handling
-    // =========================================================================
     let quitting = Rc::new(Cell::new(false));
 
     {
@@ -390,9 +362,6 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         });
     }
 
-    // =========================================================================
-    // Reconnect Action
-    // =========================================================================
     {
         let st = state.clone();
         let toast = toast_overlay.clone();
@@ -420,9 +389,6 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         });
     }
 
-    // =========================================================================
-    // Discard / Cancel Unsaved Mouse Changes Action
-    // =========================================================================
     {
         let st = state.clone();
         let toast = toast_overlay.clone();
@@ -438,9 +404,6 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         });
     }
 
-    // =========================================================================
-    // Non-Blocking Smart Apply Action (inside Floating Island)
-    // =========================================================================
     {
         let st = state.clone();
         let toast = toast_overlay.clone();
@@ -518,9 +481,6 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         });
     }
 
-    // =========================================================================
-    // Reset to Factory Defaults Action
-    // =========================================================================
     {
         let st = state.clone();
         let toast = toast_overlay.clone();
@@ -544,9 +504,6 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         });
     }
 
-    // =========================================================================
-    // Periodic Telemetry Refresh (every 1 second: Header + Power Page + Tray)
-    // =========================================================================
     {
         let st = state.clone();
         let status_c = status_label.clone();

@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Build a portable Attack Shark X3 AppImage (`dist/AttackSharkX3-<ver>-x86_64.AppImage`).
-#
-# By default, uses linuxdeploy + linuxdeploy-plugin-gtk (DEPLOY_GTK_VERSION=4) to
-# bundle GTK4/libadwaita libraries cleanly. Pass `--system-gtk` to package with
-# appimagetool alone (smaller binary, relies on host GTK4/libadwaita).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -57,12 +52,10 @@ for sz in 16 24 32 48 64 128 256 512; do
         "$APPDIR/usr/share/icons/hicolor/${sz}x${sz}/apps/${APP_ID}-light.png"
 done
 
-# Top-level desktop file and icon required by AppImage spec
 ln -sf "usr/share/applications/${APP_ID}.desktop" "$APPDIR/${APP_ID}.desktop"
 ln -sf "usr/share/icons/hicolor/256x256/apps/${APP_ID}.png" "$APPDIR/${APP_ID}.png"
 ln -sf "usr/share/icons/hicolor/256x256/apps/${APP_ID}.png" "$APPDIR/.DirIcon"
 
-# Custom AppRun supporting both GUI (default) and CLI (`--cli ...`)
 cat > "$APPDIR/AppRun" <<'EOF'
 #!/usr/bin/env bash
 set -e
@@ -77,7 +70,6 @@ if [[ -d "$HERE/usr/share/glib-2.0/schemas" ]]; then
     export GSETTINGS_SCHEMA_DIR="$HERE/usr/share/glib-2.0/schemas:${GSETTINGS_SCHEMA_DIR:-}"
 fi
 
-# Run bundled linuxdeploy gtk hook if present
 for hook in "$HERE/apprun-hooks/"*.sh; do
     [[ -f "$hook" ]] && source "$hook"
 done

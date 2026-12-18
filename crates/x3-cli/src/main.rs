@@ -1,5 +1,3 @@
-//! Headless CLI utility for controlling the Attack Shark X3 mouse on Linux.
-
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -16,8 +14,7 @@ use x3_core::{
     about = "Linux CLI driver for the Attack Shark X3 mouse"
 )]
 struct Cli {
-    /// Force a specific transport (`wired` or `wireless`) instead of auto-detect.
-    #[arg(long, global = true)]
+    #[arg(long, global = true, help = "Force a specific transport (wired or wireless)")]
     mode: Option<String>,
 
     #[command(subcommand)]
@@ -26,92 +23,76 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Show detected Attack Shark X3 devices and current saved profile settings.
+    #[command(about = "Show detected Attack Shark X3 devices and current saved profile settings")]
     Status,
 
-    /// Read live wireless battery percentage (useful for Waybar / status bars).
+    #[command(about = "Read live wireless battery percentage")]
     Battery {
-        /// Seconds to wait for a 2.4 GHz battery heartbeat.
-        #[arg(long, default_value_t = 6)]
+        #[arg(long, default_value_t = 6, help = "Seconds to wait for a 2.4 GHz battery heartbeat")]
         timeout: u64,
-        /// Print only the numeric percentage (e.g. `80`).
-        #[arg(long)]
+        #[arg(long, help = "Print only the numeric percentage")]
         raw: bool,
     },
 
-    /// Configure DPI stages or switch the active DPI stage.
+    #[command(about = "Configure DPI stages or switch the active DPI stage")]
     Dpi {
-        /// 1-based DPI stage index (1..=8).
-        #[arg(long)]
+        #[arg(long, help = "1-based DPI stage index (1..=8)")]
         stage: usize,
-        /// Set DPI value in 50-DPI steps (50..=26000).
-        #[arg(long)]
+        #[arg(long, help = "Set DPI value in 50-DPI steps (50..=26000)")]
         value: Option<u16>,
-        /// Set stage LED indicator color as #RRGGBB.
-        #[arg(long)]
+        #[arg(long, help = "Set stage LED indicator color as #RRGGBB")]
         color: Option<String>,
-        /// Enable or disable this DPI stage (`true`/`false`).
-        #[arg(long)]
+        #[arg(long, help = "Enable or disable this DPI stage (true/false)")]
         enabled: Option<bool>,
-        /// Switch the mouse to this stage immediately.
-        #[arg(long)]
+        #[arg(long, help = "Switch the mouse to this stage immediately")]
         activate: bool,
     },
 
-    /// Set USB / 2.4 GHz polling rate (125, 250, 500, or 1000 Hz).
+    #[command(about = "Set USB / 2.4 GHz polling rate (125, 250, 500, or 1000 Hz)")]
     Polling {
         hz: u16,
     },
 
-    /// Configure sensor features (LOD, Motion Sync, Ripple Control, Angle Snapping).
+    #[command(about = "Configure sensor features (LOD, Motion Sync, Ripple Control, Angle Snapping)")]
     Sensor {
-        /// Lift-off distance in mm (`1` or `2`).
-        #[arg(long)]
+        #[arg(long, help = "Lift-off distance in mm (1 or 2)")]
         lod: Option<u8>,
-        /// Motion Sync (`true` or `false`).
-        #[arg(long)]
+        #[arg(long, help = "Motion Sync (true or false)")]
         motion_sync: Option<bool>,
-        /// Ripple Control (`true` or `false`).
-        #[arg(long)]
+        #[arg(long, help = "Ripple Control (true or false)")]
         ripple: Option<bool>,
-        /// Angle Snapping (`true` or `false`).
-        #[arg(long)]
+        #[arg(long, help = "Angle Snapping (true or false)")]
         angle_snap: Option<bool>,
     },
 
-    /// Set button key debounce time in milliseconds (4..=50 ms, 2 ms steps).
+    #[command(about = "Set button key debounce time in milliseconds (4..=50 ms, 2 ms steps)")]
     Debounce {
         ms: u8,
     },
 
-    /// Set wireless sleep and deep sleep timers.
+    #[command(about = "Set wireless sleep and deep sleep timers")]
     Sleep {
-        /// Light sleep timeout in minutes (0.5..=30.0, 0.5-min steps).
-        #[arg(long)]
+        #[arg(long, help = "Light sleep timeout in minutes (0.5..=30.0, 0.5-min steps)")]
         sleep_min: Option<f32>,
-        /// Deep sleep timeout in minutes (1..=60).
-        #[arg(long)]
+        #[arg(long, help = "Deep sleep timeout in minutes (1..=60)")]
         deep_sleep_min: Option<u8>,
     },
 
-    /// Remap a physical mouse button.
+    #[command(about = "Remap a physical mouse button")]
     Button {
-        /// Button name: left, right, middle, forward, back, dpi, scroll-up, scroll-down.
+        #[arg(help = "Button name: left, right, middle, forward, back, dpi, scroll-up, scroll-down")]
         button: String,
-        /// Action: left, right, middle, forward, back, double-click, fire, dpi-cycle,
-        /// dpi-up, dpi-down, play-pause, mute, volume-up, volume-down, disabled,
-        /// shortcut:ctrl+c, macro:MyMacro
+        #[arg(help = "Action: left, right, middle, forward, back, double-click, fire, dpi-cycle, dpi-up, dpi-down, play-pause, mute, volume-up, volume-down, disabled, shortcut:ctrl+c, macro:MyMacro")]
         action: String,
     },
 
-    /// Push the active saved profile to the mouse.
+    #[command(about = "Push the active saved profile to the mouse")]
     Apply {
-        /// Send Report 0x0C sync preamble before applying all packets.
-        #[arg(long)]
+        #[arg(long, help = "Send Report 0x0C sync preamble before applying all packets")]
         full: bool,
     },
 
-    /// Reset active profile to Attack Shark X3 factory defaults and apply to mouse.
+    #[command(about = "Reset active profile to Attack Shark X3 factory defaults and apply to mouse")]
     Reset,
 }
 

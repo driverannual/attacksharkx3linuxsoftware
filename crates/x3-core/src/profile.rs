@@ -1,12 +1,9 @@
-//! Strongly-typed Attack Shark X3 profile, DPI, sensor, lighting, power, and macro models.
-
 use serde::{Deserialize, Serialize};
 
 use crate::button::{default_button_slots, ButtonAction, PhysicalButton};
 use crate::constants::*;
 use crate::error::{Result, X3Error};
 
-/// RGB color triplet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rgb {
     pub r: u8,
@@ -35,31 +32,24 @@ impl Rgb {
     }
 }
 
-/// Single DPI stage configuration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DpiStage {
-    /// Whether this stage is enabled in the hardware DPI cycle.
     pub enabled: bool,
-    /// DPI value in 50-DPI increments (`50..=26000`).
     pub dpi: u16,
-    /// Indicator LED color when this DPI stage is active.
     pub color: Rgb,
 }
 
 impl DpiStage {
-    /// Convert DPI (`50..=26000`) to firmware step (`1..=520`).
     pub fn step(&self) -> u16 {
         (self.dpi.clamp(DPI_MIN, DPI_MAX) / DPI_STEP_UNIT).clamp(DPI_STEP_MIN, DPI_STEP_MAX)
     }
 
-    /// Snap an arbitrary DPI value to the nearest valid 50-DPI increment.
     pub fn clamp_dpi(dpi: u16) -> u16 {
         let clamped = dpi.clamp(DPI_MIN, DPI_MAX);
         ((clamped + DPI_STEP_UNIT / 2) / DPI_STEP_UNIT) * DPI_STEP_UNIT
     }
 }
 
-/// USB / 2.4 GHz polling rate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PollingRate {
     Hz125 = 0,
@@ -76,7 +66,6 @@ impl PollingRate {
         PollingRate::Hz1000,
     ];
 
-    /// Polling interval in milliseconds sent on the wire (`Report 0x06`, byte 3).
     pub const fn interval_ms(self) -> u8 {
         match self {
             Self::Hz125 => 8,
@@ -115,7 +104,6 @@ impl PollingRate {
     }
 }
 
-/// Lift-Off Distance (LOD).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LiftOffDistance {
     Mm1 = 0,
@@ -135,7 +123,6 @@ impl LiftOffDistance {
     }
 }
 
-/// Lighting effect mode (Report `0x05`, byte 3 high nibble).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LightMode {
     Off = 0,
@@ -175,39 +162,27 @@ impl LightMode {
     }
 }
 
-/// A single key press or release step in a hardware macro.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MacroEvent {
-    /// Standard USB HID Usage Page 0x07 keycode.
     pub hid_keycode: u8,
-    /// `true` = key down, `false` = key up.
     pub is_down: bool,
-    /// Delay after this event in milliseconds (`>= 1`).
     pub delay_ms: u16,
 }
 
-/// Macro playback repeat mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum MacroRepeatMode {
-    /// Play a fixed number of times (`repeat_count`).
     #[default]
     FixedCount = 0,
-    /// Repeat while button is held down.
     WhileHeld = 1,
-    /// Toggle repeat on/off on press.
     Toggle = 2,
 }
 
-/// How a key-fire timeline block triggers its keyboard key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KeyFireAction {
-    /// Press and immediately release the key.
     #[default]
     Tap,
-    /// Press and hold the key down.
     Down,
-    /// Release a previously pressed key.
     Up,
 }
 
@@ -247,54 +222,38 @@ fn default_trigger_button() -> PhysicalButton {
     PhysicalButton::SideForward
 }
 
-/// A single reorderable block in the visual macro timeline.
-///
-/// The mandatory trigger button (`MacroDefinition::trigger_button`) always lives
-/// pinned above all timeline blocks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum MacroBlock {
-    /// Pause between actions in milliseconds (`10..=5000` ms).
     Delay { ms: u16 },
-    /// Fire a keyboard key (`Tap`, `Down`, or `Up`).
     KeyFire {
         hid_keycode: u8,
         #[serde(default)]
         action: KeyFireAction,
     },
-    /// Begin a repeating loop section.
     LoopStart {
         #[serde(default)]
         repeat_mode: MacroRepeatMode,
         #[serde(default = "default_repeat_count")]
         count: u8,
     },
-    /// End the matching `LoopStart` block.
     LoopEnd,
 }
 
-/// Diagnostic summary returned when compiling a macro timeline to firmware events.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct MacroCompileInfo {
-    /// Number of flat firmware key events generated (capped at [`MAX_MACRO_EVENTS`] = 46 on wire).
     pub total_events: usize,
-    /// `true` if generated events exceeded [`MAX_MACRO_EVENTS`] (46) and were truncated.
     pub exceeds_limit: bool,
-    /// `true` if any `LoopStart` or `LoopEnd` block does not have a matching pair.
     pub unmatched_loops: bool,
 }
 
-/// A named macro that can be bound to any button slot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MacroDefinition {
     pub name: String,
-    /// Whether this macro is switched ON (active and bound to `trigger_button`).
     #[serde(default = "default_true")]
     pub enabled: bool,
-    /// Mandatory top-level trigger button that activates this macro on the mouse.
     #[serde(default = "default_trigger_button")]
     pub trigger_button: PhysicalButton,
-    /// Ordered timeline blocks placed below the mandatory trigger block.
     #[serde(default)]
     pub timeline: Vec<MacroBlock>,
     pub macro_type: u8,
@@ -317,7 +276,6 @@ impl MacroDefinition {
         }
     }
 
-    /// Migrate legacy macros (that only stored flat `events`) into timeline blocks.
     pub fn ensure_timeline_from_legacy(&mut self) {
         if !self.timeline.is_empty() || self.events.is_empty() {
             return;
@@ -332,7 +290,6 @@ impl MacroDefinition {
         let mut i = 0;
         while i < self.events.len() {
             let ev = &self.events[i];
-            // Collapse adjacent Down + Up of the same key with short press delay into Tap
             if ev.is_down
                 && ev.delay_ms <= 20
                 && i + 1 < self.events.len()
@@ -368,7 +325,6 @@ impl MacroDefinition {
         }
     }
 
-    /// Compile `self.timeline` into firmware `events`, `repeat_mode`, and `repeat_count`.
     pub fn compile_timeline(&mut self) -> MacroCompileInfo {
         let (mode, count, events, info) = compile_timeline_blocks(&self.timeline);
         self.repeat_mode = mode;
@@ -377,13 +333,11 @@ impl MacroDefinition {
         info
     }
 
-    /// Analyze `self.timeline` without mutating `self`.
     pub fn analyze_timeline(&self) -> MacroCompileInfo {
         compile_timeline_blocks(&self.timeline).3
     }
 }
 
-/// Compile a slice of [`MacroBlock`]s into firmware `(repeat_mode, repeat_count, events, info)`.
 pub fn compile_timeline_blocks(
     blocks: &[MacroBlock],
 ) -> (MacroRepeatMode, u8, Vec<MacroEvent>, MacroCompileInfo) {
@@ -406,8 +360,6 @@ pub fn compile_timeline_blocks(
         unmatched_loops = true;
     }
 
-    // Check if the entire timeline is wrapped by a single matching outer LoopStart..LoopEnd.
-    // In that case, use native firmware repeat_mode & repeat_count with zero event unrolling!
     let mut outer_repeat_mode = MacroRepeatMode::FixedCount;
     let mut outer_repeat_count: u8 = 1;
     let slice_to_compile: &[MacroBlock] = if blocks.len() >= 2 {
@@ -565,50 +517,37 @@ fn compile_slice(
                 i = end_idx.map(|e| e + 1).unwrap_or(blocks.len());
             }
             MacroBlock::LoopEnd => {
-                // Stray unmatched LoopEnd — skip safely
                 i += 1;
             }
         }
     }
 }
 
-/// Complete Attack Shark X3 configuration profile.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MouseProfile {
     pub name: String,
 
-    // --- Sensor & DPI (Report 0x04) ---
     pub dpi_stages: [DpiStage; DPI_STAGE_COUNT],
-    /// 0-based index of the active DPI stage (`0..8`).
     pub active_dpi_index: usize,
     pub lod: LiftOffDistance,
     pub ripple_control: bool,
     pub angle_snap: bool,
     pub motion_sync: bool,
 
-    // --- Polling Rate (Report 0x06) ---
     pub polling_rate: PollingRate,
 
-    // --- Lighting, Power & Debounce (Report 0x05) ---
     pub light_mode: LightMode,
-    /// Brightness (`1..=8`).
     pub light_brightness: u8,
-    /// Breathing speed (`4..=8`).
     pub light_breath_speed: u8,
     pub light_color: Rgb,
-    /// Sleep timer in 0.5-minute increments (`1..=60` -> `0.5..=30.0 min`).
     pub sleep_time_half_min: u8,
-    /// Deep sleep timer in minutes (`1..=60 min`).
     pub deep_sleep_min: u8,
-    /// Key debounce in milliseconds (`4..=50 ms`, even steps).
     pub debounce_ms: u8,
 
-    // --- Button Mappings (Report 0x08) ---
     pub buttons: [ButtonAction; BUTTON_SLOT_COUNT],
 }
 
 impl Default for MouseProfile {
-    /// Factory defaults matching `X3.exe` @ `0x4155E0`.
     fn default() -> Self {
         Self {
             name: "Default".to_string(),
@@ -622,7 +561,7 @@ impl Default for MouseProfile {
                 DpiStage { enabled: false, dpi: 800,    color: Rgb::new(0xFF, 0x40, 0x00) },
                 DpiStage { enabled: false, dpi: 800,    color: Rgb::new(0xFF, 0xFF, 0xFF) },
             ],
-            active_dpi_index: 1, // 1600 DPI
+            active_dpi_index: 1,
             lod: LiftOffDistance::Mm1,
             ripple_control: false,
             angle_snap: false,
@@ -632,32 +571,28 @@ impl Default for MouseProfile {
             light_brightness: 8,
             light_breath_speed: 6,
             light_color: Rgb::new(0x00, 0x00, 0xFF),
-            sleep_time_half_min: 1, // 0.5 min (30s)
-            deep_sleep_min: 10,     // 10 min
-            debounce_ms: 8,         // 8 ms (step 4)
+            sleep_time_half_min: 1,
+            deep_sleep_min: 10,
+            debounce_ms: 8,
             buttons: default_button_slots(),
         }
     }
 }
 
 impl MouseProfile {
-    /// Get the action assigned to a physical button.
     pub fn button(&self, btn: PhysicalButton) -> &ButtonAction {
         &self.buttons[btn.slot_index()]
     }
 
-    /// Assign an action to a physical button.
     pub fn set_button(&mut self, btn: PhysicalButton, action: ButtonAction) {
         self.buttons[btn.slot_index()] = action;
     }
 
-    /// Debounce wire step (`2..=25`, where `debounce_ms = step * 2`).
     pub fn debounce_step(&self) -> u8 {
         (self.debounce_ms.clamp(DEBOUNCE_MIN_MS, DEBOUNCE_MAX_MS) / 2)
             .clamp(DEBOUNCE_STEP_MIN, DEBOUNCE_STEP_MAX)
     }
 
-    /// Validate all fields before building wire packets.
     pub fn validate(&self) -> Result<()> {
         if self.active_dpi_index >= DPI_STAGE_COUNT {
             return Err(X3Error::InvalidParameter {
@@ -710,13 +645,13 @@ mod tests {
         let mut m = MacroDefinition::new("Combo");
         m.timeline = vec![
             MacroBlock::KeyFire {
-                hid_keycode: 0x04, // A
+                hid_keycode: 0x04,
                 action: KeyFireAction::Tap,
             },
             MacroBlock::Delay { ms: 120 },
             MacroBlock::Delay { ms: 80 },
             MacroBlock::KeyFire {
-                hid_keycode: 0x05, // B
+                hid_keycode: 0x05,
                 action: KeyFireAction::Tap,
             },
         ];
@@ -741,7 +676,7 @@ mod tests {
                 count: 1,
             },
             MacroBlock::KeyFire {
-                hid_keycode: 0x2C, // Space
+                hid_keycode: 0x2C,
                 action: KeyFireAction::Tap,
             },
             MacroBlock::Delay { ms: 50 },
@@ -759,7 +694,7 @@ mod tests {
         let mut m = MacroDefinition::new("Burst");
         m.timeline = vec![
             MacroBlock::KeyFire {
-                hid_keycode: 0xE0, // Ctrl
+                hid_keycode: 0xE0,
                 action: KeyFireAction::Down,
             },
             MacroBlock::LoopStart {
@@ -767,12 +702,12 @@ mod tests {
                 count: 3,
             },
             MacroBlock::KeyFire {
-                hid_keycode: 0x06, // C
+                hid_keycode: 0x06,
                 action: KeyFireAction::Tap,
             },
             MacroBlock::LoopEnd,
             MacroBlock::KeyFire {
-                hid_keycode: 0xE0, // Ctrl
+                hid_keycode: 0xE0,
                 action: KeyFireAction::Up,
             },
         ];

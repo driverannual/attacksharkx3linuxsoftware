@@ -1,6 +1,7 @@
 /target
 /dist
 /.flatpak-builder
+/.internal
 **/*.rs.bk
 *.pdb
 *.tmp

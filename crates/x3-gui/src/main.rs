@@ -1,5 +1,3 @@
-//! Entry point for the Attack Shark X3 GTK4 + libadwaita Linux configuration utility.
-
 mod i18n;
 mod pages;
 mod state;
@@ -13,8 +11,6 @@ use gtk4::{gdk, glib};
 
 const APP_ID: &str = "io.github.driverannual.attacksharkx3linuxsoftware";
 
-/// Register local development `assets/icons` search path alongside system hicolor themes,
-/// so the custom Attack Shark X3 SVG icon displays even when run directly via `cargo run`.
 fn register_local_icon_theme() {
     let Some(display) = gdk::Display::default() else {
         return;
@@ -113,7 +109,6 @@ fn main() -> glib::ExitCode {
     });
 
     app.connect_activate(|app| {
-        // Single-instance behavior: if already running hidden in the tray, restore the window
         if let Some(existing) = app.windows().into_iter().next() {
             existing.set_visible(true);
             existing.present();

@@ -1,14 +1,9 @@
-//! Standard USB HID Keyboard/Keypad Usage Page (0x07) keycodes used by
-//! the Attack Shark X3 firmware (extracted from `Hook.dll`).
-
-/// A single USB HID keycode entry with human-readable label.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HidKeyEntry {
     pub usage_id: u8,
     pub name: &'static str,
 }
 
-/// Modifier bitmask bits used in custom keyboard shortcuts (`[0x11, mods, usage_id]`).
 pub mod modifiers {
     pub const NONE: u8 = 0x00;
     pub const CTRL: u8 = 0x01;
@@ -17,7 +12,6 @@ pub mod modifiers {
     pub const SUPER: u8 = 0x08;
 }
 
-/// Complete keyboard usage table supported by the X3 firmware.
 pub const HID_KEYS: &[HidKeyEntry] = &[
     HidKeyEntry { usage_id: 0x04, name: "A" },
     HidKeyEntry { usage_id: 0x05, name: "B" },
@@ -125,7 +119,6 @@ pub const HID_KEYS: &[HidKeyEntry] = &[
     HidKeyEntry { usage_id: 0xE7, name: "Right Super" },
 ];
 
-/// Look up a human-readable key name from a USB HID usage ID.
 pub fn key_name(usage_id: u8) -> &'static str {
     HID_KEYS
         .iter()
@@ -134,7 +127,6 @@ pub fn key_name(usage_id: u8) -> &'static str {
         .unwrap_or("Unknown")
 }
 
-/// Look up a USB HID usage ID by name (case-insensitive).
 pub fn key_from_name(name: &str) -> Option<u8> {
     HID_KEYS
         .iter()

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Build an installable Fedora / DNF `.rpm` package (`dist/attack-shark-x3-*.rpm`).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

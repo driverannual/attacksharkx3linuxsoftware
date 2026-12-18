@@ -1,6 +1,3 @@
-//! USB HID (`hidraw`) transport, background notification listener, and 2.4 GHz
-//! ACK retry logic for the Attack Shark X3 mouse.
-
 use std::ffi::CString;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -19,12 +16,9 @@ use crate::protocol::{
     parse_usb_input_report, DeviceEvent,
 };
 
-/// Active physical transport mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConnectionMode {
-    /// Direct USB-C cable (`VID 0x1D57, PID 0xFA61`).
     Wired,
-    /// 2.4 GHz USB receiver dongle (`VID 0x1D57, PID 0xFA60`).
     Wireless24G,
 }
 
@@ -44,7 +38,6 @@ impl ConnectionMode {
     }
 }
 
-/// Discovered Attack Shark X3 HID paths for one connection mode.
 #[derive(Debug, Clone)]
 pub struct DiscoveredDevice {
     pub mode: ConnectionMode,
@@ -54,19 +47,13 @@ pub struct DiscoveredDevice {
     pub serial_number: Option<String>,
 }
 
-/// Live device telemetry updated asynchronously by the Report `0x03` monitor thread.
 #[derive(Debug, Clone)]
 pub struct LiveDeviceState {
     pub mode: ConnectionMode,
-    /// Battery percentage (`10..=100`), if reported by wireless heartbeat / battery event.
     pub battery_percent: Option<u8>,
-    /// Whether the mouse is awake (always `true` when wired; tracks `0x4010` heartbeat on 2.4 GHz).
     pub awake: bool,
-    /// Timestamp of the last received `0x4010` heartbeat.
     pub last_heartbeat: Option<Instant>,
-    /// Most recently reported active DPI stage index (`0..8`), if the user pressed the DPI button.
     pub reported_dpi_index: Option<usize>,
-    /// Most recently decoded [`DeviceEvent`].
     pub last_event: Option<DeviceEvent>,
 }
 
@@ -82,7 +69,6 @@ impl LiveDeviceState {
         }
     }
 
-    /// Returns `true` if a 2.4 GHz mouse has gone silent beyond the 6-second heartbeat window.
     pub fn is_heartbeat_stale(&self) -> bool {
         if self.mode != ConnectionMode::Wireless24G {
             return false;
@@ -94,7 +80,6 @@ impl LiveDeviceState {
     }
 }
 
-/// Enumerate all connected Attack Shark X3 devices (Wired USB and/or 2.4 GHz Dongle).
 pub fn discover_devices() -> Result<Vec<DiscoveredDevice>> {
     let api = HidApi::new()?;
     let mut found = Vec::new();
@@ -140,7 +125,6 @@ pub fn discover_devices() -> Result<Vec<DiscoveredDevice>> {
     Ok(found)
 }
 
-/// Active handle to an Attack Shark X3 mouse with background Report `0x03` monitoring.
 pub struct X3Device {
     mode: ConnectionMode,
     feature_dev: Mutex<HidDevice>,
@@ -152,14 +136,12 @@ pub struct X3Device {
 }
 
 impl X3Device {
-    /// Auto-detect and open the Attack Shark X3 (prefers Wired USB over 2.4 GHz Dongle).
     pub fn open() -> Result<Self> {
         let devices = discover_devices()?;
         let target = devices.into_iter().next().ok_or(X3Error::DeviceNotFound)?;
         Self::open_discovered(&target)
     }
 
-    /// Open a specific connection mode (`Wired` or `Wireless24G`).
     pub fn open_mode(mode: ConnectionMode) -> Result<Self> {
         let devices = discover_devices()?;
         let target = devices
@@ -169,7 +151,6 @@ impl X3Device {
         Self::open_discovered(&target)
     }
 
-    /// Open a previously discovered device descriptor.
     pub fn open_discovered(info: &DiscoveredDevice) -> Result<Self> {
         let api = HidApi::new()?;
         let feature_dev = api.open_path(&info.feature_path)?;
@@ -209,12 +190,10 @@ impl X3Device {
         self.mode
     }
 
-    /// Snapshot of the latest live telemetry (battery, awake state, reported DPI stage).
     pub fn live_state(&self) -> LiveDeviceState {
         self.live_state.lock().unwrap().clone()
     }
 
-    /// Wait up to `timeout` for at least one wireless heartbeat/battery event (useful for CLI `battery`).
     pub fn wait_for_battery(&self, timeout: Duration) -> Option<u8> {
         let deadline = Instant::now() + timeout;
         while Instant::now() < deadline {
@@ -226,7 +205,6 @@ impl X3Device {
         self.live_state.lock().unwrap().battery_percent
     }
 
-    /// Send a raw feature report with 2.4 GHz ACK retry handling when operating wirelessly.
     pub fn send_feature_packet(&self, packet: &[u8]) -> Result<()> {
         match self.mode {
             ConnectionMode::Wired => {
@@ -251,7 +229,6 @@ impl X3Device {
                         let dev = self.feature_dev.lock().unwrap();
                         dev.send_feature_report(packet)?;
                     }
-                    // Poll for 0x5010 ACK for up to 500 ms
                     for _ in 0..20 {
                         if self.wireless_ack.load(Ordering::SeqCst) {
                             thread::sleep(Duration::from_millis(150));
@@ -267,39 +244,33 @@ impl X3Device {
         }
     }
 
-    /// Send Report `0x0C` full sync preamble.
     pub fn send_sync_preamble(&self) -> Result<()> {
         let pkt = build_sync_preamble();
         self.send_feature_packet(&pkt)
     }
 
-    /// Send Report `0x04` (DPI stages, active stage, LOD, Ripple, Angle Snap, Motion Sync, DPI LEDs).
     pub fn apply_dpi_and_sensor(&self, profile: &MouseProfile) -> Result<()> {
         profile.validate()?;
         let pkt = build_dpi_sensor_report(profile);
         self.send_feature_packet(&pkt)
     }
 
-    /// Send Report `0x05` (RGB mode/color/brightness/speed, sleep timers, key debounce).
     pub fn apply_light_power_debounce(&self, profile: &MouseProfile) -> Result<()> {
         profile.validate()?;
         let pkt = build_light_power_debounce_report(profile);
         self.send_feature_packet(&pkt)
     }
 
-    /// Send Report `0x06` (Polling rate: 125 / 250 / 500 / 1000 Hz).
     pub fn apply_polling_rate(&self, rate: PollingRate) -> Result<()> {
         let pkt = build_polling_rate_report(rate);
         self.send_feature_packet(&pkt)
     }
 
-    /// Send Report `0x08` (All 18 button bindings).
     pub fn apply_button_mappings(&self, profile: &MouseProfile) -> Result<()> {
         let pkt = build_button_map_report(profile);
         self.send_feature_packet(&pkt)
     }
 
-    /// Upload Report `0x09` (Macro split into 3 x 64-byte HID Feature chunks).
     pub fn upload_macro(
         &self,
         button_slot_1based: u8,
@@ -342,7 +313,6 @@ impl X3Device {
         }
     }
 
-    /// Push a complete [`MouseProfile`] (and any assigned macros) to the mouse.
     pub fn apply_profile(
         &self,
         profile: &MouseProfile,
@@ -387,7 +357,6 @@ impl Drop for X3Device {
     }
 }
 
-/// Background reader loop for `UsagePage 0x000A` Input Reports (Report ID `0x03`).
 fn monitor_loop(
     dev: HidDevice,
     live_state: Arc<Mutex<LiveDeviceState>>,
@@ -429,7 +398,6 @@ fn monitor_loop(
             }
             Ok(_) => {}
             Err(_) => {
-                // Device was likely unplugged; back off briefly until Drop or replug.
                 thread::sleep(Duration::from_millis(250));
             }
         }

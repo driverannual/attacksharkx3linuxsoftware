@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Build and export a standalone Attack Shark X3 Flatpak bundle (.flatpak)
-# using org.flatpak.Builder (Flathub's official sandboxed builder).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -1,17 +1,10 @@
 #!/usr/bin/env python3
-"""Generate Flathub-compatible offline cargo-sources.json directly from Cargo.lock.
-
-Uses only Python 3.11+ standard library (`tomllib`, `json`) with zero external
-dependencies. Re-run whenever Cargo.lock changes before submitting to Flathub.
-"""
-
 from __future__ import annotations
 
 import json
 import pathlib
 import sys
 import tomllib
-
 
 def main() -> int:
     root = pathlib.Path(__file__).resolve().parent.parent
@@ -46,7 +39,6 @@ def main() -> int:
     for pkg in lock.get("package", []):
         source = pkg.get("source", "")
         if not source.startswith("registry+"):
-            # Skip local workspace crates (x3-core, x3-cli, x3-gui)
             continue
 
         name = pkg["name"]
@@ -80,7 +72,6 @@ def main() -> int:
     out_path.write_text(json.dumps(sources, indent=2) + "\n", encoding="utf-8")
     print(f"Generated {out_path} ({crate_count} crates, {len(sources)} source entries)")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

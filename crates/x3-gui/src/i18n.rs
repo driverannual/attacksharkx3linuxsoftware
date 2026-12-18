@@ -1,11 +1,7 @@
-//! Internationalization (i18n) supporting English (EN), Português (PT),
-//! Español (ES), and Français (FR) with automatic system locale detection.
-
 use std::env;
 
 use x3_core::{AppLanguage, ConnectionMode, KeyFireAction, PhysicalButton, PollingRate};
 
-/// Concrete resolved UI language.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lang {
     En,
@@ -15,7 +11,6 @@ pub enum Lang {
 }
 
 impl Lang {
-    /// Resolve [`AppLanguage`] into a concrete [`Lang`] (inspecting `LC_ALL` / `LC_MESSAGES` / `LANG` for `System`).
     pub fn resolve(pref: AppLanguage) -> Self {
         match pref {
             AppLanguage::En => Self::En,
@@ -54,9 +49,6 @@ impl Lang {
         }
     }
 
-    // =========================================================================
-    // Tab Titles
-    // =========================================================================
     pub fn tab_performance(self) -> &'static str {
         self.pick("Performance", "Desempenho", "Rendimiento", "Performances")
     }
@@ -73,9 +65,6 @@ impl Lang {
         self.pick("Settings", "Opções", "Ajustes", "Paramètres")
     }
 
-    // =========================================================================
-    // Window Header, Banner, Toasts & Tray
-    // =========================================================================
     pub fn apply(self) -> &'static str {
         self.pick("Apply", "Aplicar", "Aplicar", "Appliquer")
     }
@@ -239,9 +228,6 @@ impl Lang {
         )
     }
 
-    // =========================================================================
-    // Performance Page
-    // =========================================================================
     pub fn perf_sensor_group(self) -> &'static str {
         self.pick("Sensor & Polling", "Sensor e Polling", "Sensor y Polling", "Capteur et Polling")
     }
@@ -377,9 +363,6 @@ impl Lang {
         )
     }
 
-    // =========================================================================
-    // Buttons Page
-    // =========================================================================
     pub fn button_mapping_group(self) -> &'static str {
         self.pick("Button Mapping", "Mapeamento de Botões", "Asignación de botones", "Attribution des boutons")
     }
@@ -412,9 +395,6 @@ impl Lang {
         }
     }
 
-    // =========================================================================
-    // Macros Page & Timeline Popup
-    // =========================================================================
     pub fn macro_library_group(self) -> &'static str {
         self.pick("Macro Library", "Biblioteca de Macros", "Biblioteca de macros", "Bibliothèque de macros")
     }
@@ -593,9 +573,6 @@ impl Lang {
         )
     }
 
-    // =========================================================================
-    // Power Page
-    // =========================================================================
     pub fn device_status_group(self) -> &'static str {
         self.pick("Device Status", "Status do Dispositivo", "Estado del dispositivo", "État de l'appareil")
     }
@@ -669,9 +646,6 @@ impl Lang {
         )
     }
 
-    // =========================================================================
-    // Settings & About Page
-    // =========================================================================
     pub fn app_settings_group(self) -> &'static str {
         self.pick("Application", "Aplicativo", "Aplicación", "Application")
     }

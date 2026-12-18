@@ -1,12 +1,9 @@
-//! Power page: Live connection & battery gauge plus wireless sleep timers.
-
 use adw::prelude::*;
 use x3_core::ConnectionMode;
 
 use crate::i18n::Lang;
 use crate::state::{DeviceSnapshot, SharedState};
 
-/// Handles exposed so the main window can live-update telemetry without rebuilding widgets.
 #[derive(Clone)]
 pub struct PowerPageHandles {
     pub page: adw::PreferencesPage,
@@ -16,7 +13,6 @@ pub struct PowerPageHandles {
 }
 
 impl PowerPageHandles {
-    /// Refresh localized connection & battery display from a live [`DeviceSnapshot`].
     pub fn update_telemetry(&self, snap: &DeviceSnapshot, lang: Lang) {
         if !snap.connected {
             self.connection_row.set_subtitle(lang.disconnected_detail());
@@ -51,7 +47,6 @@ impl PowerPageHandles {
     }
 }
 
-/// Build the localized Power `adw::PreferencesPage`.
 pub fn build(state: SharedState, lang: Lang) -> PowerPageHandles {
     let page = adw::PreferencesPage::builder()
         .title(lang.tab_power())

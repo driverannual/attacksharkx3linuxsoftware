@@ -1,6 +1,3 @@
-//! Core hardware protocol, profile models, config persistence, and Linux
-//! `hidraw` transport for the Attack Shark X3 mouse.
-
 pub mod button;
 pub mod config;
 pub mod constants;

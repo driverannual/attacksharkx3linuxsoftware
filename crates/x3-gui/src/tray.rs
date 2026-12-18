@@ -1,5 +1,3 @@
-//! Linux System Tray (StatusNotifierItem / AppIndicator) with localized live battery hover tooltip.
-
 use std::io::Cursor;
 use std::sync::mpsc::Sender;
 
@@ -13,14 +11,12 @@ use crate::state::DeviceSnapshot;
 const TRAY_ICON_WHITE_PNG: &[u8] = include_bytes!("../../../assets/icons/iconWhite_64px.png");
 const TRAY_ICON_BLACK_PNG: &[u8] = include_bytes!("../../../assets/icons/iconBlack_64px.png");
 
-/// Commands sent from the tray D-Bus thread back to the GTK main loop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayCommand {
     ShowWindow,
     Quit,
 }
 
-/// Decode an embedded PNG into a `ksni::Icon` (ARGB32 big-endian / network byte order).
 fn decode_png_to_argb_icon(png_bytes: &[u8]) -> Option<Icon> {
     let mut decoder = png::Decoder::new(Cursor::new(png_bytes));
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
@@ -64,7 +60,6 @@ fn decode_png_to_argb_icon(png_bytes: &[u8]) -> Option<Icon> {
     })
 }
 
-/// Format the localized hover tooltip string (e.g. `"Battery - 70%"` / `"Bateria - 70%"`).
 pub fn format_battery_tooltip(snap: &DeviceSnapshot, lang: Lang) -> String {
     if !snap.connected {
         return lang.tray_disconnected().to_string();
@@ -156,7 +151,6 @@ impl Tray for X3Tray {
     }
 }
 
-/// Handle wrapping the background StatusNotifierItem tray service.
 pub struct TrayController {
     handle: Option<Handle<X3Tray>>,
     last_title: String,
@@ -165,7 +159,6 @@ pub struct TrayController {
 }
 
 impl TrayController {
-    /// Spawn the tray icon service on a dedicated background thread.
     pub fn spawn(
         tx: Sender<TrayCommand>,
         initial_snap: &DeviceSnapshot,
@@ -202,7 +195,6 @@ impl TrayController {
         }
     }
 
-    /// Update the live battery hover tooltip (and localized menu labels if language changed).
     pub fn update_telemetry(&mut self, snap: &DeviceSnapshot, lang: Lang) {
         let new_title = format_battery_tooltip(snap, lang);
         if new_title == self.last_title && lang == self.last_lang {
@@ -221,7 +213,6 @@ impl TrayController {
         }
     }
 
-    /// Update tray icon light/dark variant.
     pub fn set_use_dark_icon(&mut self, use_dark_icon: bool) {
         if use_dark_icon == self.last_dark_icon {
             return;
@@ -234,7 +225,6 @@ impl TrayController {
         }
     }
 
-    /// Remove the tray icon cleanly on application exit.
     pub fn shutdown(&mut self) {
         if let Some(handle) = self.handle.take() {
             handle.shutdown();

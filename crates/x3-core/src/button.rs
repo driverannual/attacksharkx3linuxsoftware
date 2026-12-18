@@ -1,13 +1,8 @@
-//! Button slots and wire action bindings for Report ID `0x08`
-//! (reconstructed from `X3.exe` @ `0x41C4A8` and `0x4145F0`).
-
 use serde::{Deserialize, Serialize};
 
 use crate::constants::BUTTON_SLOT_COUNT;
 use crate::keycodes;
 
-/// Physical button slots exposed on the Attack Shark X3 hardware.
-/// Indices correspond directly to the 18-slot firmware array in Report `0x08`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(usize)]
 pub enum PhysicalButton {
@@ -22,7 +17,6 @@ pub enum PhysicalButton {
 }
 
 impl PhysicalButton {
-    /// Physical buttons configurable on the Attack Shark X3.
     pub const ALL: &'static [PhysicalButton] = &[
         PhysicalButton::LeftClick,
         PhysicalButton::RightClick,
@@ -34,12 +28,10 @@ impl PhysicalButton {
         PhysicalButton::ScrollDown,
     ];
 
-    /// 0-based index into the 18-slot firmware table.
     pub const fn slot_index(self) -> usize {
         self as usize
     }
 
-    /// 1-based slot ID used by macro binding & Report `0x09`.
     pub const fn slot_id_1based(self) -> u8 {
         (self as usize + 1) as u8
     }
@@ -72,7 +64,6 @@ impl PhysicalButton {
     }
 }
 
-/// High-level action assigned to a mouse button slot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ButtonAction {
@@ -114,23 +105,19 @@ pub enum ButtonAction {
     BrowserSearch,
     BrowserFavorites,
     MyComputer,
-    /// Custom keyboard shortcut: modifier bitmask + USB HID Usage Page 0x07 keycode.
     Shortcut {
         modifiers: u8,
         hid_key: u8,
     },
-    /// Assigned macro referenced by name (bound to `slot_index + 1` on upload).
     Macro {
         macro_name: String,
     },
-    /// Raw 3-byte firmware command (preserves reserved/unmapped slots verbatim).
     Raw {
         bytes: [u8; 3],
     },
 }
 
 impl ButtonAction {
-    /// Convert this action into its exact 3-byte wire representation for Report `0x08`.
     pub fn to_wire_bytes(&self, slot_index_0based: usize) -> [u8; 3] {
         match self {
             Self::Disabled => [0x01, 0x00, 0x00],
@@ -161,7 +148,7 @@ impl ButtonAction {
             Self::VolumeDown => [0x1C, 0x00, 0x00],
             Self::Calculator => [0x1D, 0x00, 0x00],
             Self::Email => [0x1E, 0x00, 0x00],
-            Self::BrowserFavorites => [0x11, 0x03, 0x12], // Ctrl+Shift+O
+            Self::BrowserFavorites => [0x11, 0x03, 0x12],
             Self::BrowserForward => [0x20, 0x00, 0x00],
             Self::BrowserBackward => [0x21, 0x00, 0x00],
             Self::BrowserStop => [0x22, 0x00, 0x00],
@@ -177,7 +164,6 @@ impl ButtonAction {
         }
     }
 
-    /// Standard preset list for UI dropdowns.
     pub fn ui_presets() -> Vec<(&'static str, ButtonAction)> {
         vec![
             ("Left Click", Self::LeftClick),
@@ -211,7 +197,6 @@ impl ButtonAction {
         ]
     }
 
-    /// Human-readable display label.
     pub fn display_label(&self) -> String {
         match self {
             Self::Disabled => "Disabled".into(),
@@ -274,7 +259,6 @@ impl ButtonAction {
         }
     }
 
-    /// Parse a CLI action string (e.g. `left`, `dpi-cycle`, `mute`, `disabled`, `shortcut:ctrl+c`).
     pub fn from_cli_str(s: &str) -> Option<Self> {
         let lower = s.to_ascii_lowercase();
         if let Some(rest) = lower.strip_prefix("shortcut:") {
@@ -326,26 +310,25 @@ impl ButtonAction {
     }
 }
 
-/// Default 18-slot button configuration matching `X3.exe` @ `0x4155E0` / `0x41C9E0`.
 pub fn default_button_slots() -> [ButtonAction; BUTTON_SLOT_COUNT] {
     [
-        ButtonAction::LeftClick,                       // Slot 0  (Key 1)
-        ButtonAction::RightClick,                      // Slot 1  (Key 2)
-        ButtonAction::MiddleClick,                     // Slot 2  (Key 3)
-        ButtonAction::DpiCycle,                        // Slot 3  (Key 4 - Bottom DPI)
-        ButtonAction::Raw { bytes: [0x3C, 0x00, 0x00] }, // Slot 4  (Key 5 - Reserved 0x34)
-        ButtonAction::DpiDown,                         // Slot 5  (Key 6)
-        ButtonAction::Forward,                         // Slot 6  (Key 7 - Side Forward)
-        ButtonAction::Backward,                        // Slot 7  (Key 8 - Side Backward)
-        ButtonAction::Raw { bytes: [0x3C, 0x00, 0x00] }, // Slot 8  (Key 9 - Reserved 0x34)
-        ButtonAction::Disabled,                        // Slot 9
-        ButtonAction::Disabled,                        // Slot 10
-        ButtonAction::Disabled,                        // Slot 11
-        ButtonAction::Disabled,                        // Slot 12
-        ButtonAction::Disabled,                        // Slot 13
-        ButtonAction::Disabled,                        // Slot 14
-        ButtonAction::Disabled,                        // Slot 15
-        ButtonAction::ScrollDown,                      // Slot 16 (Key 17)
-        ButtonAction::ScrollUp,                        // Slot 17 (Key 18)
+        ButtonAction::LeftClick,
+        ButtonAction::RightClick,
+        ButtonAction::MiddleClick,
+        ButtonAction::DpiCycle,
+        ButtonAction::Raw { bytes: [0x3C, 0x00, 0x00] },
+        ButtonAction::DpiDown,
+        ButtonAction::Forward,
+        ButtonAction::Backward,
+        ButtonAction::Raw { bytes: [0x3C, 0x00, 0x00] },
+        ButtonAction::Disabled,
+        ButtonAction::Disabled,
+        ButtonAction::Disabled,
+        ButtonAction::Disabled,
+        ButtonAction::Disabled,
+        ButtonAction::Disabled,
+        ButtonAction::Disabled,
+        ButtonAction::ScrollDown,
+        ButtonAction::ScrollUp,
     ]
 }

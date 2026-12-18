@@ -1,5 +1,3 @@
-//! Buttons page: Remap physical Attack Shark X3 buttons and scroll wheel (Report `0x08`).
-
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -9,7 +7,6 @@ use x3_core::{ButtonAction, PhysicalButton};
 use crate::i18n::Lang;
 use crate::state::SharedState;
 
-/// Handles for the Buttons page so macro toggles/trigger changes stay live-synced.
 pub struct ButtonsPageHandles {
     pub page: adw::PreferencesPage,
     refresh_cb: Rc<dyn Fn()>,
@@ -21,7 +18,6 @@ impl ButtonsPageHandles {
     }
 }
 
-/// Build the localized Buttons `adw::PreferencesPage`.
 pub fn build(state: SharedState, lang: Lang) -> ButtonsPageHandles {
     let page = adw::PreferencesPage::builder()
         .title(lang.tab_buttons())

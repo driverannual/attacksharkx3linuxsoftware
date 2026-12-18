@@ -1,13 +1,9 @@
-//! Performance page: DPI stages (50–26,000 DPI), Polling Rate (125–1000 Hz),
-//! LOD (1/2 mm), Motion Sync, Ripple Control, Angle Snapping, and Key Debounce (4–50 ms).
-
 use adw::prelude::*;
 use x3_core::{DpiStage, LiftOffDistance, PollingRate};
 
 use crate::i18n::Lang;
 use crate::state::SharedState;
 
-/// Build the localized Performance `adw::PreferencesPage`.
 pub fn build(state: SharedState, lang: Lang) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::builder()
         .title(lang.tab_performance())

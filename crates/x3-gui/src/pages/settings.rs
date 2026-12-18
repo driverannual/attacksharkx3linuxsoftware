@@ -1,8 +1,3 @@
-//! Settings & About page: System tray persistence toggle, Light/Dark/System
-//! theme selector, Language selector (System/EN/PT/ES/FR), JSON Backup
-//! Export/Import section, theme-adaptive logo, GitHub repository link, author,
-//! GPL-3.0 license, and unofficial disclaimer.
-
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -18,7 +13,6 @@ const LOGO_BLACK_PNG: &[u8] = include_bytes!("../../../../assets/icons/iconBlack
 const REPO_URL: &str = "https://github.com/driverannual/attacksharkx3linuxsoftware";
 const GITHUB_USER: &str = "driverannual";
 
-/// Apply an [`AppTheme`] immediately to libadwaita's global `StyleManager`.
 pub fn apply_theme(theme: AppTheme) {
     let scheme = match theme {
         AppTheme::System => adw::ColorScheme::Default,
@@ -55,7 +49,6 @@ fn make_json_file_dialog(title: &str, filter_label: &str) -> gtk4::FileDialog {
     dialog
 }
 
-/// Build the localized Settings & About `adw::PreferencesPage`.
 pub fn build(
     state: SharedState,
     lang: Lang,
@@ -68,9 +61,6 @@ pub fn build(
         .icon_name("emblem-system-symbolic")
         .build();
 
-    // =========================================================================
-    // Group 1: Application
-    // =========================================================================
     let app_group = adw::PreferencesGroup::builder()
         .title(lang.app_settings_group())
         .description(lang.app_settings_desc())
@@ -85,7 +75,6 @@ pub fn build(
         )
     };
 
-    // Persist in System Tray SwitchRow
     let tray_row = adw::SwitchRow::builder()
         .title(lang.persist_tray_title())
         .subtitle(lang.persist_tray_sub())
@@ -101,7 +90,6 @@ pub fn build(
     }
     app_group.add(&tray_row);
 
-    // Theme Selector ComboRow
     let theme_row = adw::ComboRow::builder()
         .title(lang.theme_title())
         .subtitle(lang.theme_sub())
@@ -124,7 +112,6 @@ pub fn build(
     }
     app_group.add(&theme_row);
 
-    // Language Selector ComboRow (System / English / Português / Español / Français)
     let lang_row = adw::ComboRow::builder()
         .title(lang.language_title())
         .subtitle(lang.language_sub())
@@ -157,9 +144,6 @@ pub fn build(
 
     page.add(&app_group);
 
-    // =========================================================================
-    // Group 2: Backup & Restore (Readable JSON Export / Import)
-    // =========================================================================
     let backup_group = adw::PreferencesGroup::builder()
         .title(lang.backup_group())
         .description(lang.backup_desc())
@@ -263,9 +247,6 @@ pub fn build(
 
     page.add(&backup_group);
 
-    // =========================================================================
-    // Group 3: About & Adaptive Logo
-    // =========================================================================
     let about_group = adw::PreferencesGroup::builder()
         .title(lang.about_group())
         .build();

@@ -1,11 +1,7 @@
-//! Error types for the Attack Shark X3 driver.
-
 use thiserror::Error;
 
-/// Result alias for `x3-core` operations.
 pub type Result<T> = std::result::Result<T, X3Error>;
 
-/// Errors returned by the Attack Shark X3 protocol, transport, or config layer.
 #[derive(Debug, Error)]
 pub enum X3Error {
     #[error("Attack Shark X3 mouse not found (check USB/2.4 GHz dongle connection and udev rules)")]
