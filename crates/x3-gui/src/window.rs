@@ -19,8 +19,8 @@ use crate::pages::{buttons, macros, performance, power, settings};
 use crate::state::{AppState, SharedState};
 use crate::tray::{TrayCommand, TrayController};
 
-const ICON_DARK_THEME: &str = "io.github.attackshark.X3";
-const ICON_LIGHT_THEME: &str = "io.github.attackshark.X3-light";
+const ICON_DARK_THEME: &str = "io.github.driverannual.attacksharkx3linuxsoftware";
+const ICON_LIGHT_THEME: &str = "io.github.driverannual.attacksharkx3linuxsoftware-light";
 
 fn sync_window_icon(window: &adw::ApplicationWindow, is_dark: bool) {
     let icon_name = if is_dark {

@@ -2,10 +2,10 @@
 Name=Attack Shark X3
 Comment=Configure Attack Shark X3 mouse DPI, polling rate, buttons, macros, and power settings
 Exec=attack-shark-x3-gui
-Icon=io.github.attackshark.X3
+Icon=io.github.driverannual.attacksharkx3linuxsoftware
 Terminal=false
 Type=Application
-Categories=Settings;HardwareSettings;Utility;GTK;
+Categories=Settings;HardwareSettings;GTK;
 Keywords=mouse;dpi;gaming;attack shark;x3;hid;peripheral;
 StartupNotify=true
-StartupWMClass=io.github.attackshark.X3
+StartupWMClass=io.github.driverannual.attacksharkx3linuxsoftware

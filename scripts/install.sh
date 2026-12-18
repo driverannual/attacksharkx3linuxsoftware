@@ -4,11 +4,12 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-APP_ID="io.github.attackshark.X3"
+APP_ID="io.github.driverannual.attacksharkx3linuxsoftware"
 
 PREFIX="${PREFIX:-$HOME/.local}"
 BIN_DIR="$PREFIX/bin"
 APP_DIR="$PREFIX/share/applications"
+METAINFO_DIR="$PREFIX/share/metainfo"
 ICON_DIR="$PREFIX/share/icons/hicolor"
 
 echo "==> Building release binaries..."
@@ -19,8 +20,10 @@ echo "==> Installing binaries to $BIN_DIR..."
 install -Dm755 "target/release/attack-shark-x3-cli" "$BIN_DIR/attack-shark-x3-cli"
 install -Dm755 "target/release/attack-shark-x3-gui" "$BIN_DIR/attack-shark-x3-gui"
 
-echo "==> Installing desktop entry to $APP_DIR..."
+echo "==> Installing desktop entry & AppStream metadata..."
+rm -f "$APP_DIR/io.github.attackshark.X3.desktop"
 install -Dm644 "assets/$APP_ID.desktop" "$APP_DIR/$APP_ID.desktop"
+install -Dm644 "assets/$APP_ID.metainfo.xml" "$METAINFO_DIR/$APP_ID.metainfo.xml"
 
 echo "==> Installing hicolor icons to $ICON_DIR..."
 install -Dm644 "assets/icons/hicolor/scalable/apps/$APP_ID.svg" \

@@ -1,0 +1,116 @@
+name: Build & Release (Flatpak + AppImage)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Cargo Test & Metadata Validation
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libgtk-4-dev \
+            libadwaita-1-dev \
+            libudev-dev \
+            pkg-config \
+            desktop-file-utils \
+            appstream
+
+      - name: Run unit tests
+        run: cargo test --workspace
+
+      - name: Validate .desktop and AppStream MetaInfo
+        run: |
+          desktop-file-validate assets/io.github.driverannual.attacksharkx3linuxsoftware.desktop
+          appstreamcli validate --pedantic --no-net assets/io.github.driverannual.attacksharkx3linuxsoftware.metainfo.xml
+
+  appimage:
+    name: Build AppImage (x86_64)
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build & GTK4 deployment dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libgtk-4-dev \
+            libadwaita-1-dev \
+            libudev-dev \
+            pkg-config \
+            librsvg2-dev \
+            patchelf \
+            file \
+            curl
+
+      - name: Build AppImage
+        run: ./scripts/build-appimage.sh
+
+      - name: Upload AppImage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AttackSharkX3-AppImage
+          path: dist/*.AppImage
+
+  flatpak:
+    name: Build Flatpak Bundle (x86_64)
+    needs: test
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Regenerate offline cargo-sources.json
+        run: python3 scripts/generate-cargo-sources.py
+
+      - name: Build & bundle Flatpak
+        uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: AttackSharkX3-x86_64.flatpak
+          manifest-path: packaging/flatpak/io.github.driverannual.attacksharkx3linuxsoftware.local.yml
+          cache-key: flatpak-builder-${{ hashFiles('Cargo.lock') }}
+
+      - name: Upload Flatpak artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AttackSharkX3-Flatpak
+          path: AttackSharkX3-x86_64.flatpak
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [appimage, flatpak]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Copy udev rules for release
+        run: cp assets/99-attack-shark-x3.rules release-assets/
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-assets/*.AppImage
+            release-assets/*.flatpak
+            release-assets/99-attack-shark-x3.rules

@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use adw::prelude::*;
 use gtk4::{gdk, glib};
 
-const APP_ID: &str = "io.github.attackshark.X3";
+const APP_ID: &str = "io.github.driverannual.attacksharkx3linuxsoftware";
 
 /// Register local development `assets/icons` search path alongside system hicolor themes,
 /// so the custom Attack Shark X3 SVG icon displays even when run directly via `cargo run`.

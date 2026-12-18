@@ -65,12 +65,21 @@ A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration a
 │               ├── power.rs           # Live battery gauge & sleep timers
 │               └── settings.rs        # Tray toggle, theme, language, adaptive logo & About
 ├── assets/
-│   ├── icons/hicolor/                 # Adaptive light/dark SVG & PNG hicolor icons
-│   ├── screenshots/                   # App preview screenshots for README
-│   ├── io.github.attackshark.X3.desktop
-│   └── 99-attack-shark-x3.rules       # Non-root Linux udev rules (1D57:FA61 & 1D57:FA60)
+│   ├── icons/hicolor/                                       # Adaptive light/dark SVG & PNG hicolor icons
+│   ├── screenshots/                                         # App preview screenshots for README
+│   ├── io.github.driverannual.attacksharkx3linuxsoftware.desktop
+│   ├── io.github.driverannual.attacksharkx3linuxsoftware.metainfo.xml
+│   └── 99-attack-shark-x3.rules                             # Non-root Linux udev rules (1D57:FA61 & 1D57:FA60)
+├── packaging/
+│   ├── flatpak/                                             # Flathub manifest, local manifest, cargo-sources.json
+│   └── FLATHUB.md                                           # Flathub submission checklist
+├── .github/workflows/
+│   └── release.yml                                          # Automated AppImage & Flatpak GitHub Releases CI
 └── scripts/
-    └── install.sh                     # Build & install binaries, icons, .desktop, and udev rules
+    ├── install.sh                                           # Native build & install script
+    ├── build-flatpak.sh                                     # Local Flatpak bundle builder
+    ├── build-appimage.sh                                    # Portable AppImage builder
+    └── generate-cargo-sources.py                            # Offline Cargo.lock -> Flatpak sources generator
 ```
 
 ---
@@ -96,7 +105,9 @@ sudo apt install cargo rustc libgtk-4-dev libadwaita-1-dev pkg-config
 
 ## Installation
 
-Clone and run the installer script (compiles release binaries, installs to `~/.local/bin`, installs hicolor icons + `.desktop` launcher, and configures `udev` rules):
+### Native Build (`install.sh`)
+
+Clone and run the installer script (compiles release binaries, installs to `~/.local/bin`, installs hicolor icons + `.desktop` + AppStream metadata, and configures `udev` rules):
 
 ```bash
 git clone https://github.com/driverannual/attacksharkx3linuxsoftware.git
@@ -109,6 +120,30 @@ Unplug and replug your mouse (or 2.4 GHz dongle) once after installing the `udev
 ```bash
 attack-shark-x3-gui
 ```
+
+### Flatpak (Flathub-Ready)
+
+Build and install a local `.flatpak` bundle using `org.flatpak.Builder`:
+
+```bash
+./scripts/build-flatpak.sh
+flatpak install --user dist/AttackSharkX3-x86_64.flatpak
+flatpak run io.github.driverannual.attacksharkx3linuxsoftware
+```
+
+See [packaging/FLATHUB.md](packaging/FLATHUB.md) for the complete Flathub submission guide.
+
+### AppImage
+
+Build a portable `x86_64` AppImage (bundles GTK4 + libadwaita via `linuxdeploy` + `linuxdeploy-plugin-gtk`, or pass `--system-gtk` for a lightweight bundle):
+
+```bash
+./scripts/build-appimage.sh
+./dist/AttackSharkX3-0.1.0-x86_64.AppImage          # Launch GUI
+./dist/AttackSharkX3-0.1.0-x86_64.AppImage --cli status
+```
+
+*(Note: For both Flatpak and AppImage on Linux, make sure `assets/99-attack-shark-x3.rules` is installed to `/etc/udev/rules.d/` so your user has non-root access to `/dev/hidraw*`.)*
 
 ---
 
