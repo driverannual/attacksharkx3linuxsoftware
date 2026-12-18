@@ -138,14 +138,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Regenerate offline cargo-sources.json
-        run: python3 scripts/generate-cargo-sources.py
+      - name: Prepare sandbox-safe Flatpak manifest & offline Cargo sources
+        run: |
+          python3 scripts/generate-cargo-sources.py
+          mkdir -p target/flatpak-ci
+          git archive --format=tar.gz -o target/flatpak-ci/source.tar.gz HEAD
+          cp packaging/flatpak/cargo-sources.json target/flatpak-ci/cargo-sources.json
+          sed -e 's|type: git|type: archive|' \
+              -e '/url: https:\/\/github.com/d' \
+              -e '/tag: /d' \
+              -e 's|commit: .*|path: source.tar.gz\n        strip-components: 0|' \
+              packaging/flatpak/io.github.driverannual.attacksharkx3linuxsoftware.yml \
+              > target/flatpak-ci/io.github.driverannual.attacksharkx3linuxsoftware.yml
 
       - name: Build & bundle Flatpak
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: AttackSharkX3-x86_64.flatpak
-          manifest-path: packaging/flatpak/io.github.driverannual.attacksharkx3linuxsoftware.local.yml
+          manifest-path: target/flatpak-ci/io.github.driverannual.attacksharkx3linuxsoftware.yml
           cache-key: flatpak-builder-${{ hashFiles('Cargo.lock') }}
 
       - name: Upload Flatpak artifact
