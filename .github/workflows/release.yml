@@ -1,4 +1,4 @@
-name: Release Packages (DEB, RPM/DNF, AppImage, Flatpak)
+name: Release Packages (DEB, RPM/DNF, AppImage)
 
 on:
   release:
@@ -129,56 +129,10 @@ jobs:
           name: package-appimage
           path: dist/*.AppImage
 
-  flatpak:
-    name: Build Flatpak Bundle (x86_64)
-    needs: test
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Flatpak, GNOME 51 SDK, and Rust extension
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder
-          flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install -y --user flathub \
-            org.gnome.Platform//51 \
-            org.gnome.Sdk//51 \
-            org.freedesktop.Sdk.Extension.rust-stable//26.08
-
-      - name: Prepare sandbox-safe Flatpak manifest & offline Cargo sources
-        run: |
-          python3 scripts/generate-cargo-sources.py
-          mkdir -p target/flatpak-ci
-          git archive --format=tar.gz -o target/flatpak-ci/source.tar.gz HEAD
-          cp packaging/flatpak/cargo-sources.json target/flatpak-ci/cargo-sources.json
-          python3 -c '
-          import pathlib, re
-          src = pathlib.Path("packaging/flatpak/io.github.driverannual.attacksharkx3linuxsoftware.yml").read_text()
-          out = re.sub(
-              r"      - type: git\n        url: .*\n        tag: .*\n        commit: .*",
-              "      - type: archive\n        path: source.tar.gz\n        strip-components: 0",
-              src,
-          )
-          pathlib.Path("target/flatpak-ci/io.github.driverannual.attacksharkx3linuxsoftware.yml").write_text(out)
-          '
-
-      - name: Build & bundle Flatpak
-        run: |
-          cd target/flatpak-ci
-          flatpak-builder --force-clean --user --disable-rofiles-fuse --repo=repo builddir io.github.driverannual.attacksharkx3linuxsoftware.yml
-          flatpak build-bundle repo ../../AttackSharkX3-x86_64.flatpak io.github.driverannual.attacksharkx3linuxsoftware
-
-      - name: Upload Flatpak artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: package-flatpak
-          path: AttackSharkX3-x86_64.flatpak
-
   publish:
     name: Attach Packages to GitHub Release
     if: github.event_name == 'release'
-    needs: [deb, rpm, appimage, flatpak]
+    needs: [deb, rpm, appimage]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -204,6 +158,5 @@ jobs:
             release-assets/*.deb
             release-assets/*.rpm
             release-assets/*.AppImage
-            release-assets/*.flatpak
             release-assets/99-attack-shark-x3.rules
             release-assets/SHA256SUMS.txt

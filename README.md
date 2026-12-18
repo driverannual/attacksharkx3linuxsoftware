@@ -72,17 +72,13 @@ A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration a
 │   └── 99-attack-shark-x3.rules                             # Non-root Linux udev rules (1D57:FA61 & 1D57:FA60)
 ├── packaging/
 │   ├── deb/                                                 # Debian/Ubuntu postinst script
-│   ├── rpm/                                                 # Fedora/DNF RPM spec file
-│   ├── flatpak/                                             # Flathub manifest, local manifest, cargo-sources.json
-│   └── FLATHUB.md                                           # Flathub submission checklist
+│   └── rpm/                                                 # Fedora/DNF RPM spec file
 ├── .github/workflows/
-│   └── release.yml                                          # Automated DEB, RPM/DNF, AppImage & Flatpak Release CI
+│   └── release.yml                                          # Automated DEB, RPM/DNF & AppImage Release CI
 └── scripts/
     ├── install.sh                                           # Native build & install script
     ├── build-rpm.sh                                         # Local Fedora/DNF .rpm builder
-    ├── build-flatpak.sh                                     # Local Flatpak bundle builder
-    ├── build-appimage.sh                                    # Portable AppImage builder
-    └── generate-cargo-sources.py                            # Offline Cargo.lock -> Flatpak sources generator
+    └── build-appimage.sh                                    # Portable AppImage builder
 ```
 
 ---
@@ -108,7 +104,7 @@ sudo apt install cargo rustc libgtk-4-dev libadwaita-1-dev pkg-config
 
 ## Installation
 
-Pre-built **`.deb`**, **`.rpm` (DNF)**, **`.AppImage`**, and **`.flatpak`** packages are automatically built and attached to every [GitHub Release](https://github.com/driverannual/attacksharkx3linuxsoftware/releases).
+Pre-built **`.deb`**, **`.rpm` (DNF)**, and **`.AppImage`** packages are automatically built and attached to every [GitHub Release](https://github.com/driverannual/attacksharkx3linuxsoftware/releases).
 
 ### Debian / Ubuntu / Mint / Pop!_OS (`.deb`)
 
@@ -142,21 +138,9 @@ Unplug and replug your mouse (or 2.4 GHz dongle) once after installing the `udev
 attack-shark-x3-gui
 ```
 
-### Flatpak (Flathub-Ready)
-
-Build and install a local `.flatpak` bundle using `org.flatpak.Builder`:
-
-```bash
-./scripts/build-flatpak.sh
-flatpak install --user dist/AttackSharkX3-x86_64.flatpak
-flatpak run io.github.driverannual.attacksharkx3linuxsoftware
-```
-
-See [packaging/FLATHUB.md](packaging/FLATHUB.md) for the complete Flathub submission guide.
-
 ### AppImage
 
-Build a portable `x86_64` AppImage (bundles GTK4 + libadwaita via `linuxdeploy` + `linuxdeploy-plugin-gtk`, or pass `--system-gtk` for a lightweight bundle):
+Download the `.AppImage` from GitHub Releases or build it locally (bundles GTK4 + libadwaita via `linuxdeploy` + `linuxdeploy-plugin-gtk`, or pass `--system-gtk` for a lightweight bundle):
 
 ```bash
 ./scripts/build-appimage.sh
@@ -164,7 +148,7 @@ Build a portable `x86_64` AppImage (bundles GTK4 + libadwaita via `linuxdeploy` 
 ./dist/AttackSharkX3-0.1.0-x86_64.AppImage --cli status
 ```
 
-*(Note: For both Flatpak and AppImage on Linux, make sure `assets/99-attack-shark-x3.rules` is installed to `/etc/udev/rules.d/` so your user has non-root access to `/dev/hidraw*`.)*
+*(Note: For AppImage on Linux, make sure `assets/99-attack-shark-x3.rules` is installed to `/etc/udev/rules.d/` so your user has non-root access to `/dev/hidraw*`.)*
 
 ---
 
