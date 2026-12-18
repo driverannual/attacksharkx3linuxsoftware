@@ -115,6 +115,7 @@ jobs:
             libudev-dev \
             pkg-config \
             librsvg2-dev \
+            desktop-file-utils \
             patchelf \
             file \
             curl
@@ -151,17 +152,21 @@ jobs:
           mkdir -p target/flatpak-ci
           git archive --format=tar.gz -o target/flatpak-ci/source.tar.gz HEAD
           cp packaging/flatpak/cargo-sources.json target/flatpak-ci/cargo-sources.json
-          sed -e 's|type: git|type: archive|' \
-              -e '/url: https:\/\/github.com/d' \
-              -e '/tag: /d' \
-              -e 's|commit: .*|path: source.tar.gz\n        strip-components: 0|' \
-              packaging/flatpak/io.github.driverannual.attacksharkx3linuxsoftware.yml \
-              > target/flatpak-ci/io.github.driverannual.attacksharkx3linuxsoftware.yml
+          python3 -c '
+          import pathlib, re
+          src = pathlib.Path("packaging/flatpak/io.github.driverannual.attacksharkx3linuxsoftware.yml").read_text()
+          out = re.sub(
+              r"      - type: git\n        url: .*\n        tag: .*\n        commit: .*",
+              "      - type: archive\n        path: source.tar.gz\n        strip-components: 0",
+              src,
+          )
+          pathlib.Path("target/flatpak-ci/io.github.driverannual.attacksharkx3linuxsoftware.yml").write_text(out)
+          '
 
       - name: Build & bundle Flatpak
         run: |
           cd target/flatpak-ci
-          flatpak-builder --force-clean --user --repo=repo builddir io.github.driverannual.attacksharkx3linuxsoftware.yml
+          flatpak-builder --force-clean --user --disable-rofiles-fuse --repo=repo builddir io.github.driverannual.attacksharkx3linuxsoftware.yml
           flatpak build-bundle repo ../../AttackSharkX3-x86_64.flatpak io.github.driverannual.attacksharkx3linuxsoftware
 
       - name: Upload Flatpak artifact
