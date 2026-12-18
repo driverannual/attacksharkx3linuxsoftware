@@ -4,6 +4,10 @@
 
 A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration app for the **Attack Shark X3** gaming mouse (**Wired USB `1D57:FA61`** and **2.4 GHz Wireless Dongle `1D57:FA60`**), written in pure Rust from the reverse-engineered USB HID protocol (documented in [docs/PROTOCOL.md](docs/PROTOCOL.md)).
 
+<p align="center">
+  <img src="assets/screenshots/screenshot.png" alt="Attack Shark X3 Linux Software GUI" width="820" />
+</p>
+
 ---
 
 ## Features
@@ -62,6 +66,7 @@ A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration a
 │               └── settings.rs        # Tray toggle, theme, language, adaptive logo & About
 ├── assets/
 │   ├── icons/hicolor/                 # Adaptive light/dark SVG & PNG hicolor icons
+│   ├── screenshots/                   # App preview screenshots for README
 │   ├── io.github.attackshark.X3.desktop
 │   └── 99-attack-shark-x3.rules       # Non-root Linux udev rules (1D57:FA61 & 1D57:FA60)
 └── scripts/
