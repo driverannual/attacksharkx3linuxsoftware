@@ -41,5 +41,5 @@ modules:
       - type: git
         url: https://github.com/driverannual/attacksharkx3linuxsoftware.git
         tag: v0.1.0
-        commit: 3c153f9d5a4b8f1e6c2a0e9d7f5b3a1c8e6d4b2a
+        commit: f45c13fa4c0c242a7d6f4197d8ed6c1d3d96fd49
       - cargo-sources.json
