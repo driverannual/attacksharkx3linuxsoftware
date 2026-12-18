@@ -71,12 +71,14 @@ A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration a
 │   ├── io.github.driverannual.attacksharkx3linuxsoftware.metainfo.xml
 │   └── 99-attack-shark-x3.rules                             # Non-root Linux udev rules (1D57:FA61 & 1D57:FA60)
 ├── packaging/
+│   ├── arch/                                                # Arch/CachyOS PKGBUILD & pacman install hook
 │   ├── deb/                                                 # Debian/Ubuntu postinst script
 │   └── rpm/                                                 # Fedora/DNF RPM spec file
 ├── .github/workflows/
-│   └── release.yml                                          # Automated DEB, RPM/DNF & AppImage Release CI
+│   └── release.yml                                          # Automated DEB, RPM/DNF, Arch & AppImage Release CI
 └── scripts/
     ├── install.sh                                           # Native build & install script
+    ├── build-arch.sh                                        # Local Arch/CachyOS .pkg.tar.zst builder
     ├── build-rpm.sh                                         # Local Fedora/DNF .rpm builder
     └── build-appimage.sh                                    # Portable AppImage builder
 ```
@@ -104,7 +106,15 @@ sudo apt install cargo rustc libgtk-4-dev libadwaita-1-dev pkg-config
 
 ## Installation
 
-Pre-built **`.deb`**, **`.rpm` (DNF)**, and **`.AppImage`** packages are automatically built and attached to every [GitHub Release](https://github.com/driverannual/attacksharkx3linuxsoftware/releases).
+Pre-built **`.pkg.tar.zst` (Arch/CachyOS)**, **`.deb` (Debian/Ubuntu)**, **`.rpm` (Fedora/DNF)**, and **`.AppImage`** packages are automatically built and attached to every [GitHub Release](https://github.com/driverannual/attacksharkx3linuxsoftware/releases).
+
+### Arch Linux / CachyOS / EndeavourOS / Manjaro (`.pkg.tar.zst`)
+
+Includes `udev` rules automatically (just unplug/replug your mouse or dongle after installing):
+
+```bash
+sudo pacman -U ./attack-shark-x3-*.pkg.tar.zst
+```
 
 ### Debian / Ubuntu / Mint / Pop!_OS (`.deb`)
 
