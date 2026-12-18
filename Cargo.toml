@@ -9,9 +9,9 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-or-later"
 description = "Native Linux driver, CLI, and GTK4/libadwaita configuration utility for the Attack Shark X3 mouse"
-repository = "https://github.com/attackshark-linux/attack-shark-x3-linux"
+repository = "https://github.com/driverannual/attacksharkx3linuxsoftware"
 
 [workspace.dependencies]
 x3-core = { path = "crates/x3-core" }
