@@ -187,9 +187,10 @@ pub struct MacroEvent {
 }
 
 /// Macro playback repeat mode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum MacroRepeatMode {
     /// Play a fixed number of times (`repeat_count`).
+    #[default]
     FixedCount = 0,
     /// Repeat while button is held down.
     WhileHeld = 1,
@@ -197,10 +198,105 @@ pub enum MacroRepeatMode {
     Toggle = 2,
 }
 
+/// How a key-fire timeline block triggers its keyboard key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyFireAction {
+    /// Press and immediately release the key.
+    #[default]
+    Tap,
+    /// Press and hold the key down.
+    Down,
+    /// Release a previously pressed key.
+    Up,
+}
+
+impl KeyFireAction {
+    pub const ALL: &'static [KeyFireAction] = &[
+        KeyFireAction::Tap,
+        KeyFireAction::Down,
+        KeyFireAction::Up,
+    ];
+
+    pub const fn index(self) -> u32 {
+        match self {
+            Self::Tap => 0,
+            Self::Down => 1,
+            Self::Up => 2,
+        }
+    }
+
+    pub fn from_index(idx: u32) -> Self {
+        match idx {
+            1 => Self::Down,
+            2 => Self::Up,
+            _ => Self::Tap,
+        }
+    }
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_repeat_count() -> u8 {
+    2
+}
+
+fn default_trigger_button() -> PhysicalButton {
+    PhysicalButton::SideForward
+}
+
+/// A single reorderable block in the visual macro timeline.
+///
+/// The mandatory trigger button (`MacroDefinition::trigger_button`) always lives
+/// pinned above all timeline blocks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum MacroBlock {
+    /// Pause between actions in milliseconds (`10..=5000` ms).
+    Delay { ms: u16 },
+    /// Fire a keyboard key (`Tap`, `Down`, or `Up`).
+    KeyFire {
+        hid_keycode: u8,
+        #[serde(default)]
+        action: KeyFireAction,
+    },
+    /// Begin a repeating loop section.
+    LoopStart {
+        #[serde(default)]
+        repeat_mode: MacroRepeatMode,
+        #[serde(default = "default_repeat_count")]
+        count: u8,
+    },
+    /// End the matching `LoopStart` block.
+    LoopEnd,
+}
+
+/// Diagnostic summary returned when compiling a macro timeline to firmware events.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct MacroCompileInfo {
+    /// Number of flat firmware key events generated (capped at [`MAX_MACRO_EVENTS`] = 46 on wire).
+    pub total_events: usize,
+    /// `true` if generated events exceeded [`MAX_MACRO_EVENTS`] (46) and were truncated.
+    pub exceeds_limit: bool,
+    /// `true` if any `LoopStart` or `LoopEnd` block does not have a matching pair.
+    pub unmatched_loops: bool,
+}
+
 /// A named macro that can be bound to any button slot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MacroDefinition {
     pub name: String,
+    /// Whether this macro is switched ON (active and bound to `trigger_button`).
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// Mandatory top-level trigger button that activates this macro on the mouse.
+    #[serde(default = "default_trigger_button")]
+    pub trigger_button: PhysicalButton,
+    /// Ordered timeline blocks placed below the mandatory trigger block.
+    #[serde(default)]
+    pub timeline: Vec<MacroBlock>,
     pub macro_type: u8,
     pub repeat_mode: MacroRepeatMode,
     pub repeat_count: u8,
@@ -211,10 +307,267 @@ impl MacroDefinition {
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
+            enabled: false,
+            trigger_button: PhysicalButton::SideForward,
+            timeline: Vec::new(),
             macro_type: 0,
             repeat_mode: MacroRepeatMode::FixedCount,
             repeat_count: 1,
             events: Vec::new(),
+        }
+    }
+
+    /// Migrate legacy macros (that only stored flat `events`) into timeline blocks.
+    pub fn ensure_timeline_from_legacy(&mut self) {
+        if !self.timeline.is_empty() || self.events.is_empty() {
+            return;
+        }
+        let wrap_loop = self.repeat_mode != MacroRepeatMode::FixedCount || self.repeat_count > 1;
+        if wrap_loop {
+            self.timeline.push(MacroBlock::LoopStart {
+                repeat_mode: self.repeat_mode,
+                count: self.repeat_count.max(1),
+            });
+        }
+        let mut i = 0;
+        while i < self.events.len() {
+            let ev = &self.events[i];
+            // Collapse adjacent Down + Up of the same key with short press delay into Tap
+            if ev.is_down
+                && ev.delay_ms <= 20
+                && i + 1 < self.events.len()
+                && !self.events[i + 1].is_down
+                && self.events[i + 1].hid_keycode == ev.hid_keycode
+            {
+                self.timeline.push(MacroBlock::KeyFire {
+                    hid_keycode: ev.hid_keycode,
+                    action: KeyFireAction::Tap,
+                });
+                let after = self.events[i + 1].delay_ms;
+                if after > 10 {
+                    self.timeline.push(MacroBlock::Delay { ms: after });
+                }
+                i += 2;
+            } else {
+                self.timeline.push(MacroBlock::KeyFire {
+                    hid_keycode: ev.hid_keycode,
+                    action: if ev.is_down {
+                        KeyFireAction::Down
+                    } else {
+                        KeyFireAction::Up
+                    },
+                });
+                if ev.delay_ms > 10 {
+                    self.timeline.push(MacroBlock::Delay { ms: ev.delay_ms });
+                }
+                i += 1;
+            }
+        }
+        if wrap_loop {
+            self.timeline.push(MacroBlock::LoopEnd);
+        }
+    }
+
+    /// Compile `self.timeline` into firmware `events`, `repeat_mode`, and `repeat_count`.
+    pub fn compile_timeline(&mut self) -> MacroCompileInfo {
+        let (mode, count, events, info) = compile_timeline_blocks(&self.timeline);
+        self.repeat_mode = mode;
+        self.repeat_count = count;
+        self.events = events;
+        info
+    }
+
+    /// Analyze `self.timeline` without mutating `self`.
+    pub fn analyze_timeline(&self) -> MacroCompileInfo {
+        compile_timeline_blocks(&self.timeline).3
+    }
+}
+
+/// Compile a slice of [`MacroBlock`]s into firmware `(repeat_mode, repeat_count, events, info)`.
+pub fn compile_timeline_blocks(
+    blocks: &[MacroBlock],
+) -> (MacroRepeatMode, u8, Vec<MacroEvent>, MacroCompileInfo) {
+    let mut unmatched_loops = false;
+    let mut depth: i32 = 0;
+    for b in blocks {
+        match b {
+            MacroBlock::LoopStart { .. } => depth += 1,
+            MacroBlock::LoopEnd => {
+                depth -= 1;
+                if depth < 0 {
+                    unmatched_loops = true;
+                    depth = 0;
+                }
+            }
+            _ => {}
+        }
+    }
+    if depth != 0 {
+        unmatched_loops = true;
+    }
+
+    // Check if the entire timeline is wrapped by a single matching outer LoopStart..LoopEnd.
+    // In that case, use native firmware repeat_mode & repeat_count with zero event unrolling!
+    let mut outer_repeat_mode = MacroRepeatMode::FixedCount;
+    let mut outer_repeat_count: u8 = 1;
+    let slice_to_compile: &[MacroBlock] = if blocks.len() >= 2 {
+        if let MacroBlock::LoopStart { repeat_mode, count } = blocks[0] {
+            if matches!(blocks.last(), Some(MacroBlock::LoopEnd))
+                && find_matching_loop_end(blocks, 0) == Some(blocks.len() - 1)
+            {
+                outer_repeat_mode = repeat_mode;
+                outer_repeat_count = count.max(1);
+                &blocks[1..blocks.len() - 1]
+            } else {
+                blocks
+            }
+        } else {
+            blocks
+        }
+    } else {
+        blocks
+    };
+
+    let mut out = Vec::new();
+    let mut last_explicit_delay = false;
+    let mut exceeds_limit = false;
+
+    compile_slice(
+        slice_to_compile,
+        &mut out,
+        &mut last_explicit_delay,
+        &mut outer_repeat_mode,
+        &mut exceeds_limit,
+    );
+
+    let total_events = out.len();
+    if total_events > MAX_MACRO_EVENTS {
+        exceeds_limit = true;
+        out.truncate(MAX_MACRO_EVENTS);
+    }
+
+    let info = MacroCompileInfo {
+        total_events,
+        exceeds_limit,
+        unmatched_loops,
+    };
+    (outer_repeat_mode, outer_repeat_count, out, info)
+}
+
+fn find_matching_loop_end(blocks: &[MacroBlock], start_idx: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    for (i, b) in blocks.iter().enumerate().skip(start_idx) {
+        match b {
+            MacroBlock::LoopStart { .. } => depth += 1,
+            MacroBlock::LoopEnd => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn compile_slice(
+    blocks: &[MacroBlock],
+    out: &mut Vec<MacroEvent>,
+    last_explicit_delay: &mut bool,
+    outer_repeat_mode: &mut MacroRepeatMode,
+    exceeds_limit: &mut bool,
+) {
+    let mut i = 0;
+    while i < blocks.len() {
+        match blocks[i] {
+            MacroBlock::Delay { ms } => {
+                let d = ms.clamp(10, 50_000);
+                if let Some(prev) = out.last_mut() {
+                    if !*last_explicit_delay {
+                        prev.delay_ms = d;
+                    } else {
+                        prev.delay_ms = prev.delay_ms.saturating_add(d);
+                    }
+                    *last_explicit_delay = true;
+                }
+                i += 1;
+            }
+            MacroBlock::KeyFire {
+                hid_keycode,
+                action,
+            } => {
+                match action {
+                    KeyFireAction::Tap => {
+                        out.push(MacroEvent {
+                            hid_keycode,
+                            is_down: true,
+                            delay_ms: 10,
+                        });
+                        out.push(MacroEvent {
+                            hid_keycode,
+                            is_down: false,
+                            delay_ms: 10,
+                        });
+                    }
+                    KeyFireAction::Down => {
+                        out.push(MacroEvent {
+                            hid_keycode,
+                            is_down: true,
+                            delay_ms: 10,
+                        });
+                    }
+                    KeyFireAction::Up => {
+                        out.push(MacroEvent {
+                            hid_keycode,
+                            is_down: false,
+                            delay_ms: 10,
+                        });
+                    }
+                }
+                *last_explicit_delay = false;
+                i += 1;
+            }
+            MacroBlock::LoopStart { repeat_mode, count } => {
+                let end_idx = find_matching_loop_end(blocks, i);
+                let inner_end = end_idx.unwrap_or(blocks.len());
+                let inner = &blocks[i + 1..inner_end];
+
+                match repeat_mode {
+                    MacroRepeatMode::FixedCount => {
+                        let reps = usize::from(count.max(1));
+                        for _ in 0..reps {
+                            if out.len() > MAX_MACRO_EVENTS {
+                                *exceeds_limit = true;
+                                break;
+                            }
+                            compile_slice(
+                                inner,
+                                out,
+                                last_explicit_delay,
+                                outer_repeat_mode,
+                                exceeds_limit,
+                            );
+                        }
+                    }
+                    MacroRepeatMode::WhileHeld | MacroRepeatMode::Toggle => {
+                        *outer_repeat_mode = repeat_mode;
+                        compile_slice(
+                            inner,
+                            out,
+                            last_explicit_delay,
+                            outer_repeat_mode,
+                            exceeds_limit,
+                        );
+                    }
+                }
+
+                i = end_idx.map(|e| e + 1).unwrap_or(blocks.len());
+            }
+            MacroBlock::LoopEnd => {
+                // Stray unmatched LoopEnd — skip safely
+                i += 1;
+            }
         }
     }
 }
@@ -345,5 +698,104 @@ impl MouseProfile {
             });
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_compile_tap_and_delays() {
+        let mut m = MacroDefinition::new("Combo");
+        m.timeline = vec![
+            MacroBlock::KeyFire {
+                hid_keycode: 0x04, // A
+                action: KeyFireAction::Tap,
+            },
+            MacroBlock::Delay { ms: 120 },
+            MacroBlock::Delay { ms: 80 },
+            MacroBlock::KeyFire {
+                hid_keycode: 0x05, // B
+                action: KeyFireAction::Tap,
+            },
+        ];
+        let info = m.compile_timeline();
+        assert!(!info.unmatched_loops);
+        assert!(!info.exceeds_limit);
+        assert_eq!(info.total_events, 4);
+        assert_eq!(m.repeat_mode, MacroRepeatMode::FixedCount);
+        assert_eq!(m.repeat_count, 1);
+        assert_eq!(m.events[0], MacroEvent { hid_keycode: 0x04, is_down: true, delay_ms: 10 });
+        assert_eq!(m.events[1], MacroEvent { hid_keycode: 0x04, is_down: false, delay_ms: 200 });
+        assert_eq!(m.events[2], MacroEvent { hid_keycode: 0x05, is_down: true, delay_ms: 10 });
+        assert_eq!(m.events[3], MacroEvent { hid_keycode: 0x05, is_down: false, delay_ms: 10 });
+    }
+
+    #[test]
+    fn test_compile_outer_loop_uses_native_repeat() {
+        let mut m = MacroDefinition::new("AutoFire");
+        m.timeline = vec![
+            MacroBlock::LoopStart {
+                repeat_mode: MacroRepeatMode::WhileHeld,
+                count: 1,
+            },
+            MacroBlock::KeyFire {
+                hid_keycode: 0x2C, // Space
+                action: KeyFireAction::Tap,
+            },
+            MacroBlock::Delay { ms: 50 },
+            MacroBlock::LoopEnd,
+        ];
+        let info = m.compile_timeline();
+        assert!(!info.unmatched_loops);
+        assert_eq!(info.total_events, 2);
+        assert_eq!(m.repeat_mode, MacroRepeatMode::WhileHeld);
+        assert_eq!(m.events[1].delay_ms, 50);
+    }
+
+    #[test]
+    fn test_compile_inner_loop_unrolls() {
+        let mut m = MacroDefinition::new("Burst");
+        m.timeline = vec![
+            MacroBlock::KeyFire {
+                hid_keycode: 0xE0, // Ctrl
+                action: KeyFireAction::Down,
+            },
+            MacroBlock::LoopStart {
+                repeat_mode: MacroRepeatMode::FixedCount,
+                count: 3,
+            },
+            MacroBlock::KeyFire {
+                hid_keycode: 0x06, // C
+                action: KeyFireAction::Tap,
+            },
+            MacroBlock::LoopEnd,
+            MacroBlock::KeyFire {
+                hid_keycode: 0xE0, // Ctrl
+                action: KeyFireAction::Up,
+            },
+        ];
+        let info = m.compile_timeline();
+        assert!(!info.unmatched_loops);
+        assert_eq!(info.total_events, 1 + 3 * 2 + 1);
+        assert_eq!(m.events.len(), 8);
+    }
+
+    #[test]
+    fn test_unmatched_loop_detected() {
+        let mut m = MacroDefinition::new("Broken");
+        m.timeline = vec![
+            MacroBlock::LoopStart {
+                repeat_mode: MacroRepeatMode::FixedCount,
+                count: 2,
+            },
+            MacroBlock::KeyFire {
+                hid_keycode: 0x04,
+                action: KeyFireAction::Tap,
+            },
+        ];
+        let info = m.compile_timeline();
+        assert!(info.unmatched_loops);
     }
 }

@@ -53,15 +53,19 @@ fn populate_stack(
         "preferences-system-symbolic",
     );
 
-    let btn_page = buttons::build(state.clone(), lang);
+    let btn_handles = buttons::build(state.clone(), lang);
     stack.add_titled_with_icon(
-        &btn_page,
+        &btn_handles.page,
         Some("buttons"),
         lang.tab_buttons(),
         "input-mouse-symbolic",
     );
 
-    let macro_page = macros::build(state.clone(), lang);
+    let on_macros_changed: Rc<dyn Fn()> = Rc::new(move || {
+        btn_handles.refresh();
+    });
+
+    let macro_page = macros::build(state.clone(), lang, on_macros_changed);
     stack.add_titled_with_icon(
         &macro_page,
         Some("macros"),

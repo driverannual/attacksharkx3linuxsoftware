@@ -17,7 +17,9 @@ A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration a
   - **PAW3395 Sensor Controls:** Lift-Off Distance (`1 mm` / `2 mm`), Motion Sync, Ripple Control, Angle Snapping
   - **Key Debounce:** `4–50 ms` (`2 ms` increments)
 - **Buttons:** Remap physical buttons & scroll wheel to mouse actions, DPI controls, media keys, or hardware macros
-- **Macros:** Dedicated **Macro Library & Step Editor** tab right next to Buttons (up to 46 steps, repeat modes, automatic 3×64-byte `Report 0x09` USB chunking)
+- **Macros:** Dedicated **Macro Library & Visual Timeline Popup** tab right next to Buttons:
+  - Per-macro **On/Off switch** to enable or disable hardware binding
+  - Clicking any macro opens a modal **Timeline Editor popup** with a mandatory top **Trigger Key** block, drag-and-drop **reorder handles**, and **Delay**, **Key to Fire** (`Tap` / `Press` / `Release`), **Loop Start** (`Fixed Nx` / `While Held` / `Toggle`), and **Loop End** blocks compiled to `Report 0x09` (up to 46 hardware steps)
 - **Power:**
   - Live connection status (Wired / 2.4 GHz / Sleeping) and battery level gauge (`10%–100%`)
   - **Sleep Timer** (`0.5–30.0 min`) and **Deep Sleep Timer** (`1–60 min`)

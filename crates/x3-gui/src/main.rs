@@ -37,6 +37,74 @@ fn register_local_icon_theme() {
     }
 }
 
+const APP_CSS: &str = r#"
+.macro-trigger-card {
+    padding: 12px 14px;
+    border-left: 4px solid @accent_bg_color;
+    transition: background-color 220ms ease;
+}
+
+.macro-trigger-highlight {
+    background-color: alpha(@accent_bg_color, 0.22);
+}
+
+.macro-block-card {
+    padding: 10px 12px;
+    transition: opacity 150ms ease, box-shadow 120ms ease;
+}
+
+.macro-block-delay {
+    border-left: 4px solid @warning_color;
+}
+
+.macro-block-key {
+    border-left: 4px solid @accent_bg_color;
+}
+
+.macro-block-loop {
+    border-left: 4px solid @success_color;
+}
+
+.macro-drag-handle {
+    padding: 4px 2px;
+}
+
+.macro-dragging {
+    opacity: 0.45;
+}
+
+.drop-above {
+    box-shadow: inset 0 3px 0 0 @accent_bg_color;
+}
+
+.drop-below {
+    box-shadow: inset 0 -3px 0 0 @accent_bg_color;
+}
+
+.macro-empty-card {
+    padding: 24px 16px;
+}
+
+.macro-warn-banner {
+    padding: 8px 12px;
+    border-radius: 8px;
+    background-color: alpha(@warning_color, 0.14);
+}
+"#;
+
+fn load_app_css() {
+    let Some(display) = gdk::Display::default() else {
+        return;
+    };
+    let provider = gtk4::CssProvider::new();
+    provider.load_from_string(APP_CSS);
+    gtk4::style_context_add_provider_for_display(
+        &display,
+        &provider,
+        gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+}
+
 fn main() -> glib::ExitCode {
     let app = adw::Application::builder()
         .application_id(APP_ID)
@@ -44,6 +112,7 @@ fn main() -> glib::ExitCode {
 
     app.connect_startup(|_| {
         register_local_icon_theme();
+        load_app_css();
         gtk4::Window::set_default_icon_name(APP_ID);
     });
 

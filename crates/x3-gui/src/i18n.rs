@@ -3,7 +3,7 @@
 
 use std::env;
 
-use x3_core::{AppLanguage, ConnectionMode, PhysicalButton, PollingRate};
+use x3_core::{AppLanguage, ConnectionMode, KeyFireAction, PhysicalButton, PollingRate};
 
 /// Concrete resolved UI language.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -394,115 +394,175 @@ impl Lang {
     }
 
     // =========================================================================
-    // Macros Page
+    // Macros Page & Timeline Popup
     // =========================================================================
     pub fn macro_library_group(self) -> &'static str {
         self.pick("Macro Library", "Biblioteca de Macros", "Biblioteca de macros", "Bibliothèque de macros")
     }
     pub fn macro_library_desc(self) -> &'static str {
         self.pick(
-            "Create hardware macros (up to 46 steps, uploaded via Report 0x09)",
-            "Crie macros gravadas no mouse (até 46 passos via Report 0x09)",
-            "Crea macros de hardware (hasta 46 pasos mediante Report 0x09)",
-            "Créez des macros matérielles (jusqu'à 46 étapes via Report 0x09)",
+            "Create hardware macros, toggle them on/off, and click any macro to edit its timeline",
+            "Crie macros, ligue ou desligue na chave lateral e clique em qualquer macro para editar a linha do tempo",
+            "Crea macros, actívalas o desactívalas y haz clic en cualquiera para editar su línea de tiempo",
+            "Créez des macros, activez-les et cliquez sur une macro pour éditer sa chronologie",
         )
     }
     pub fn new_macro_name(self) -> &'static str {
         self.pick("New Macro Name", "Nome da Nova Macro", "Nombre de la nueva macro", "Nom de la nouvelle macro")
     }
     pub fn add_macro(self) -> &'static str {
-        self.pick("Add Macro", "Adicionar", "Añadir", "Ajouter")
+        self.pick("Create Macro", "Criar Macro", "Crear macro", "Créer macro")
     }
     pub fn no_macros_saved(self) -> &'static str {
         self.pick("No macros saved", "Nenhuma macro salva", "No hay macros guardadas", "Aucune macro enregistrée")
     }
     pub fn no_macros_sub(self) -> &'static str {
         self.pick(
-            "Enter a name above and click 'Add Macro'",
-            "Digite um nome acima e clique em 'Adicionar'",
-            "Escribe un nombre arriba y haz clic en 'Añadir'",
-            "Saisissez un nom ci-dessus puis cliquez sur 'Ajouter'",
-        )
-    }
-    pub fn macro_editor_group(self) -> &'static str {
-        self.pick("Macro Step Editor", "Editor de Passos da Macro", "Editor de pasos de macro", "Éditeur d'étapes de macro")
-    }
-    pub fn macro_editor_desc(self) -> &'static str {
-        self.pick(
-            "Append key press/release steps (10 ms resolution) and bind to a button",
-            "Adicione teclas (resolução de 10 ms) e vincule a um botão",
-            "Añade pulsaciones de teclas (resolución de 10 ms) y asígnala a un botón",
-            "Ajoutez des frappes clavier (résolution 10 ms) et assignez à un bouton",
-        )
-    }
-    pub fn key_label(self) -> &'static str {
-        self.pick("Key", "Tecla", "Tecla", "Touche")
-    }
-    pub fn delay_after_event(self) -> &'static str {
-        self.pick("Delay After Event (ms)", "Atraso após o evento (ms)", "Retardo tras evento (ms)", "Délai après l'événement (ms)")
-    }
-    pub fn repeat_mode(self) -> &'static str {
-        self.pick("Repeat Mode", "Modo de Repetição", "Modo de repetición", "Mode de répétition")
-    }
-    pub fn repeat_fixed(self) -> &'static str {
-        self.pick("Fixed Count", "Contagem Fixa", "Cantidad fija", "Nombre fixe")
-    }
-    pub fn repeat_while_held(self) -> &'static str {
-        self.pick("Repeat While Held", "Repetir Enquanto Pressionado", "Repetir al mantener", "Répéter tant que maintenu")
-    }
-    pub fn repeat_toggle(self) -> &'static str {
-        self.pick("Toggle On/Off", "Alternar Liga/Desliga", "Alternar Encender/Apagar", "Basculer Marche/Arrêt")
-    }
-    pub fn repeat_count(self) -> &'static str {
-        self.pick("Repeat Count", "Repetições", "Repeticiones", "Répétitions")
-    }
-    pub fn edit_selected_macro(self) -> &'static str {
-        self.pick("Edit Selected Macro", "Editar Macro Selecionada", "Editar macro seleccionada", "Modifier la macro sélectionnée")
-    }
-    pub fn edit_selected_macro_sub(self) -> &'static str {
-        self.pick(
-            "Select a macro above, then append key taps or bind to a button",
-            "Selecione uma macro acima para adicionar teclas ou vincular",
-            "Selecciona una macro arriba para añadir teclas o vincular",
-            "Sélectionnez une macro ci-dessus pour ajouter des touches ou l'assigner",
-        )
-    }
-    pub fn add_key_tap(self) -> &'static str {
-        self.pick("Add Key Tap", "Adicionar Tecla", "Añadir tecla", "Ajouter touche")
-    }
-    pub fn clear_steps(self) -> &'static str {
-        self.pick("Clear Steps", "Limpar Passos", "Limpiar pasos", "Effacer")
-    }
-    pub fn bind_macro_to_button(self) -> &'static str {
-        self.pick("Bind Selected Macro to Button", "Vincular Macro ao Botão", "Vincular macro al botón", "Assigner la macro au bouton")
-    }
-    pub fn bind_btn(self) -> &'static str {
-        self.pick("Bind", "Vincular", "Vincular", "Assigner")
-    }
-    pub fn no_macro_selected(self) -> &'static str {
-        self.pick("No macro selected", "Nenhuma macro selecionada", "Ninguna macro seleccionada", "Aucune macro sélectionnée")
-    }
-    pub fn no_macro_selected_sub(self) -> &'static str {
-        self.pick(
-            "Create or select a macro in the library above",
-            "Crie ou selecione uma macro na biblioteca acima",
-            "Crea o selecciona una macro en la biblioteca superior",
-            "Créez ou sélectionnez une macro dans la bibliothèque ci-dessus",
-        )
-    }
-    pub fn macro_no_steps(self) -> &'static str {
-        self.pick("Macro has no steps yet", "A macro ainda não tem passos", "La macro aún no tiene pasos", "La macro n'a aucune étape")
-    }
-    pub fn macro_no_steps_sub(self) -> &'static str {
-        self.pick(
-            "Click 'Add Key Tap' to append key events",
-            "Clique em 'Adicionar Tecla' para inserir eventos",
-            "Haz clic en 'Añadir tecla' para agregar eventos",
-            "Cliquez sur 'Ajouter touche' pour insérer des événements",
+            "Enter a name above and click 'Create Macro'",
+            "Digite um nome acima e clique em 'Criar Macro'",
+            "Escribe un nombre arriba y haz clic en 'Crear macro'",
+            "Saisissez un nom ci-dessus puis cliquez sur 'Créer macro'",
         )
     }
     pub fn delete_macro_tooltip(self) -> &'static str {
         self.pick("Delete macro", "Excluir macro", "Eliminar macro", "Supprimer la macro")
+    }
+    pub fn toggle_macro_tooltip(self) -> &'static str {
+        self.pick(
+            "Enable or disable this macro on the mouse",
+            "Ligar ou desligar esta macro no mouse",
+            "Activar o desactivar esta macro en el ratón",
+            "Activer ou désactiver cette macro sur la souris",
+        )
+    }
+    pub fn macro_click_to_edit(self) -> &'static str {
+        self.pick(
+            "Click to edit timeline",
+            "Clique para editar a linha do tempo",
+            "Haz clic para editar la línea de tiempo",
+            "Cliquez pour éditer la chronologie",
+        )
+    }
+    pub fn macro_row_summary(self, trigger: &str, blocks: usize, events: usize) -> String {
+        match self {
+            Self::En => format!("{trigger} · {blocks} blocks · {events}/46 steps"),
+            Self::Pt => format!("{trigger} · {blocks} blocos · {events}/46 passos"),
+            Self::Es => format!("{trigger} · {blocks} bloques · {events}/46 pasos"),
+            Self::Fr => format!("{trigger} · {blocks} blocs · {events}/46 étapes"),
+        }
+    }
+    pub fn macro_dialog_subtitle(self, events: usize) -> String {
+        match self {
+            Self::En => format!("Timeline · {events}/46 hardware steps"),
+            Self::Pt => format!("Linha do tempo · {events}/46 passos no mouse"),
+            Self::Es => format!("Línea de tiempo · {events}/46 pasos de hardware"),
+            Self::Fr => format!("Chronologie · {events}/46 étapes matérielles"),
+        }
+    }
+    pub fn timeline_add_btn(self) -> &'static str {
+        self.pick("Add", "Adicionar", "Añadir", "Ajouter")
+    }
+    pub fn block_delay(self) -> &'static str {
+        self.pick("Delay", "Atraso", "Retardo", "Délai")
+    }
+    pub fn block_trigger_key(self) -> &'static str {
+        self.pick("Trigger Key", "Tecla ativadora", "Tecla activadora", "Touche déclencheuse")
+    }
+    pub fn block_key_to_fire(self) -> &'static str {
+        self.pick("Key to Fire", "Tecla a ser disparada", "Tecla a disparar", "Touche à déclencher")
+    }
+    pub fn block_loop_start(self) -> &'static str {
+        self.pick("Loop Start", "Início de loop", "Inicio de bucle", "Début de boucle")
+    }
+    pub fn block_loop_end(self) -> &'static str {
+        self.pick("Loop End", "Final de loop", "Final de bucle", "Fin de boucle")
+    }
+    pub fn trigger_mandatory_sub(self) -> &'static str {
+        self.pick(
+            "Mandatory top block · Mouse button that activates this macro",
+            "Obrigatório acima de tudo · Botão do mouse que dispara esta macro",
+            "Obligatorio arriba · Botón del ratón que activa esta macro",
+            "Obligatoire en haut · Bouton de souris qui lance cette macro",
+        )
+    }
+    pub fn trigger_pinned_badge(self) -> &'static str {
+        self.pick("Pinned at top", "Fixa no topo", "Fija arriba", "Épinglée en haut")
+    }
+    pub fn trigger_locked_tooltip(self) -> &'static str {
+        self.pick(
+            "The Trigger Key block must always stay at the top of the timeline",
+            "O bloco Tecla ativadora permanece obrigatoriamente acima de tudo",
+            "El bloque Tecla activadora siempre permanece arriba de todo",
+            "Le bloc Touche déclencheuse reste obligatoirement tout en haut",
+        )
+    }
+    pub fn key_fire_action_label(self, action: KeyFireAction) -> &'static str {
+        match action {
+            KeyFireAction::Tap => self.pick("Tap", "Tocar", "Pulsar", "Frapper"),
+            KeyFireAction::Down => self.pick("Press", "Pressionar", "Mantener", "Maintenir"),
+            KeyFireAction::Up => self.pick("Release", "Soltar", "Soltar", "Relâcher"),
+        }
+    }
+    pub fn repeat_fixed(self) -> &'static str {
+        self.pick("Fixed (Nx)", "Fixo (Nx)", "Fijo (Nx)", "Fixe (Nx)")
+    }
+    pub fn repeat_while_held(self) -> &'static str {
+        self.pick("While Held", "Enquanto segurar", "Al mantener", "Tant que maintenu")
+    }
+    pub fn repeat_toggle(self) -> &'static str {
+        self.pick("Toggle On/Off", "Alternar", "Alternar", "Basculer")
+    }
+    pub fn drag_handle_tooltip(self) -> &'static str {
+        self.pick(
+            "Drag to reorder block",
+            "Arraste para reposicionar o bloco",
+            "Arrastra para reordenar el bloque",
+            "Glissez pour réorganiser le bloc",
+        )
+    }
+    pub fn remove_block_tooltip(self) -> &'static str {
+        self.pick("Remove block", "Remover bloco", "Eliminar bloque", "Supprimer le bloc")
+    }
+    pub fn timeline_empty_title(self) -> &'static str {
+        self.pick("Timeline is empty", "Linha do tempo vazia", "Línea de tiempo vacía", "Chronologie vide")
+    }
+    pub fn timeline_empty_sub(self) -> &'static str {
+        self.pick(
+            "Click 'Add' above to insert Delay, Key to Fire, Loop Start, or Loop End blocks",
+            "Clique em 'Adicionar' acima para inserir Atraso, Tecla a ser disparada ou Loop",
+            "Haz clic en 'Añadir' arriba para insertar Retardo, Tecla o Bucle",
+            "Cliquez sur 'Ajouter' ci-dessus pour insérer Délai, Touche ou Boucle",
+        )
+    }
+    pub fn warn_unmatched_loop(self) -> &'static str {
+        self.pick(
+            "Warning: Unmatched Loop Start / Loop End block",
+            "Aviso: Há um bloco Início/Final de loop sem par",
+            "Aviso: Hay un bloque Inicio/Final de bucle sin pareja",
+            "Avertissement : Bloc Début/Fin de boucle non apparié",
+        )
+    }
+    pub fn warn_exceeds_limit(self) -> &'static str {
+        self.pick(
+            "Warning: Exceeds 46-step hardware limit (extra steps will be truncated)",
+            "Aviso: Excede o limite de 46 passos do mouse (passos extras serão cortados)",
+            "Aviso: Supera el límite de 46 pasos del ratón (se recortará el exceso)",
+            "Avertissement : Dépasse la limite de 46 étapes matérielles",
+        )
+    }
+    pub fn clear_blocks_btn(self) -> &'static str {
+        self.pick("Clear Blocks", "Limpar Blocos", "Limpiar bloques", "Effacer les blocs")
+    }
+    pub fn close_btn(self) -> &'static str {
+        self.pick("Done", "Concluir", "Listo", "Terminer")
+    }
+    pub fn loop_end_sub(self) -> &'static str {
+        self.pick(
+            "Closes the matching Loop Start block above",
+            "Fecha o bloco Início de loop correspondente acima",
+            "Cierra el bloque Inicio de bucle correspondiente",
+            "Ferme le bloc Début de boucle correspondant",
+        )
     }
 
     // =========================================================================

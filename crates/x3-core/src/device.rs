@@ -368,7 +368,7 @@ impl X3Device {
 
         for (slot_idx, action) in profile.buttons.iter().enumerate() {
             if let ButtonAction::Macro { macro_name } = action {
-                if let Some(m) = macros.iter().find(|m| &m.name == macro_name) {
+                if let Some(m) = macros.iter().find(|m| &m.name == macro_name && m.enabled) {
                     self.upload_macro((slot_idx + 1) as u8, m)?;
                 }
             }

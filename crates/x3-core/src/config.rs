@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::button::{default_button_slots, ButtonAction, PhysicalButton};
 use crate::error::Result;
 use crate::profile::{MacroDefinition, MouseProfile};
 
@@ -167,6 +168,9 @@ impl AppConfig {
         if cfg.active_profile_index >= cfg.profiles.len() {
             cfg.active_profile_index = 0;
         }
+        for m in &mut cfg.macros {
+            m.ensure_timeline_from_legacy();
+        }
         Ok(cfg)
     }
 
@@ -198,5 +202,146 @@ impl AppConfig {
 
     pub fn find_macro(&self, name: &str) -> Option<&MacroDefinition> {
         self.macros.iter().find(|m| m.name == name)
+    }
+
+    /// Restore any button slots in the active profile currently bound to `macro_name`
+    /// back to their Attack Shark X3 factory defaults.
+    fn unbind_macro_name(&mut self, macro_name: &str) {
+        let defaults = default_button_slots();
+        let profile = self.active_profile_mut();
+        for (slot_idx, slot) in profile.buttons.iter_mut().enumerate() {
+            if let ButtonAction::Macro { macro_name: ref n } = slot {
+                if n == macro_name {
+                    *slot = defaults[slot_idx].clone();
+                }
+            }
+        }
+    }
+
+    /// Enable or disable a macro and keep the active profile's button binding in sync.
+    pub fn set_macro_enabled(&mut self, idx: usize, enabled: bool) {
+        let Some((name, trigger)) = self
+            .macros
+            .get(idx)
+            .map(|m| (m.name.clone(), m.trigger_button))
+        else {
+            return;
+        };
+
+        if enabled {
+            // Turn off any other enabled macro sharing the same trigger button
+            for (j, other) in self.macros.iter_mut().enumerate() {
+                if j != idx && other.enabled && other.trigger_button == trigger {
+                    other.enabled = false;
+                }
+            }
+            self.macros[idx].enabled = true;
+            self.active_profile_mut()
+                .set_button(trigger, ButtonAction::Macro { macro_name: name });
+        } else {
+            self.macros[idx].enabled = false;
+            self.unbind_macro_name(&name);
+        }
+    }
+
+    /// Change a macro's mandatory top trigger button and keep the active profile synced.
+    pub fn set_macro_trigger(&mut self, idx: usize, new_trigger: PhysicalButton) {
+        let Some((name, old_trigger, enabled)) = self
+            .macros
+            .get(idx)
+            .map(|m| (m.name.clone(), m.trigger_button, m.enabled))
+        else {
+            return;
+        };
+        if old_trigger == new_trigger {
+            return;
+        }
+
+        self.macros[idx].trigger_button = new_trigger;
+
+        // Restore old trigger button if it was bound to this macro
+        if self.active_profile().button(old_trigger)
+            == &(ButtonAction::Macro {
+                macro_name: name.clone(),
+            })
+        {
+            let defaults = default_button_slots();
+            let slot_idx = old_trigger.slot_index();
+            self.active_profile_mut()
+                .set_button(old_trigger, defaults[slot_idx].clone());
+        }
+
+        if enabled {
+            for (j, other) in self.macros.iter_mut().enumerate() {
+                if j != idx && other.enabled && other.trigger_button == new_trigger {
+                    other.enabled = false;
+                }
+            }
+            self.active_profile_mut().set_button(
+                new_trigger,
+                ButtonAction::Macro { macro_name: name },
+            );
+        }
+    }
+
+    /// Delete a macro and restore any physical button bound to it back to factory default.
+    pub fn delete_macro(&mut self, idx: usize) {
+        if idx < self.macros.len() {
+            let removed = self.macros.remove(idx);
+            self.unbind_macro_name(&removed.name);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_macro_enable_disable_and_trigger_sync() {
+        let mut cfg = AppConfig::default();
+        cfg.macros.push(MacroDefinition::new("M1"));
+        cfg.macros.push(MacroDefinition::new("M2"));
+
+        // Enable M1 -> binds SideForward (default trigger)
+        cfg.set_macro_enabled(0, true);
+        assert!(cfg.macros[0].enabled);
+        assert_eq!(
+            cfg.active_profile().button(PhysicalButton::SideForward),
+            &ButtonAction::Macro {
+                macro_name: "M1".into()
+            }
+        );
+
+        // Enable M2 on same trigger -> automatically disables M1
+        cfg.set_macro_enabled(1, true);
+        assert!(!cfg.macros[0].enabled);
+        assert!(cfg.macros[1].enabled);
+        assert_eq!(
+            cfg.active_profile().button(PhysicalButton::SideForward),
+            &ButtonAction::Macro {
+                macro_name: "M2".into()
+            }
+        );
+
+        // Move M2 trigger to SideBackward -> SideForward returns to default Forward
+        cfg.set_macro_trigger(1, PhysicalButton::SideBackward);
+        assert_eq!(
+            cfg.active_profile().button(PhysicalButton::SideForward),
+            &ButtonAction::Forward
+        );
+        assert_eq!(
+            cfg.active_profile().button(PhysicalButton::SideBackward),
+            &ButtonAction::Macro {
+                macro_name: "M2".into()
+            }
+        );
+
+        // Disable M2 -> SideBackward returns to default Backward
+        cfg.set_macro_enabled(1, false);
+        assert_eq!(
+            cfg.active_profile().button(PhysicalButton::SideBackward),
+            &ButtonAction::Backward
+        );
     }
 }
