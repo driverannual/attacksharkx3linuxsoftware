@@ -2,7 +2,7 @@ use std::io::Cursor;
 use std::sync::mpsc::Sender;
 
 use ksni::blocking::{Handle, TrayMethods};
-use ksni::{Icon, MenuItem, ToolTip, Tray};
+use ksni::{Category, Icon, MenuItem, OfflineReason, Status, ToolTip, Tray};
 use x3_core::ConnectionMode;
 
 use crate::i18n::Lang;
@@ -80,6 +80,7 @@ pub fn format_battery_tooltip(snap: &DeviceSnapshot, lang: Lang) -> String {
     }
 }
 
+#[derive(Clone)]
 struct X3Tray {
     tooltip_title: String,
     tooltip_desc: String,
@@ -93,11 +94,19 @@ struct X3Tray {
 
 impl Tray for X3Tray {
     fn id(&self) -> String {
-        "io.github.attackshark.X3".to_string()
+        "io.github.driverannual.attacksharkx3linuxsoftware".to_string()
+    }
+
+    fn category(&self) -> Category {
+        Category::Hardware
+    }
+
+    fn status(&self) -> Status {
+        Status::Active
     }
 
     fn title(&self) -> String {
-        self.tooltip_title.clone()
+        "Attack Shark X3".to_string()
     }
 
     fn icon_pixmap(&self) -> Vec<Icon> {
@@ -113,8 +122,12 @@ impl Tray for X3Tray {
             title: self.tooltip_title.clone(),
             description: self.tooltip_desc.clone(),
             icon_name: String::new(),
-            icon_pixmap: Vec::new(),
+            icon_pixmap: self.icon_pixmap(),
         }
+    }
+
+    fn watcher_offline(&self, _reason: OfflineReason) -> bool {
+        true
     }
 
     fn activate(&mut self, _x: i32, _y: i32) {
@@ -186,7 +199,17 @@ impl TrayController {
             tx,
         };
 
-        let handle = tray.spawn().ok();
+        let handle = tray
+            .clone()
+            .assume_sni_available(true)
+            .spawn()
+            .or_else(|_| {
+                tray.disable_dbus_name(true)
+                    .assume_sni_available(true)
+                    .spawn()
+            })
+            .ok();
+
         Self {
             handle,
             last_title: title,

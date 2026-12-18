@@ -68,6 +68,16 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.1.1" date="2026-12-18">
+      <description>
+        <p>Bug fixes and UI improvements for system tray persistence and DPI configuration.</p>
+        <ul>
+          <li>Fixed StatusNotifierItem tray icon registration, live battery tooltip, and automatic reconnect</li>
+          <li>Separated Active DPI Stage selector into its own card above the 8 DPI stage rows</li>
+          <li>Added Arch Linux (.pkg.tar.zst) package builds and faster Fedora RPM CI packaging</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-18">
       <description>
         <p>Initial release of Attack Shark X3 Linux Software.</p>

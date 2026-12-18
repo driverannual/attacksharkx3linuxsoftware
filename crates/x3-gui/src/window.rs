@@ -512,12 +512,26 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         let power_cell = power_handles_cell.clone();
         let lang_cell = current_lang.clone();
         let win_weak = window.downgrade();
+        let reconnect_ticks = Cell::new(0u8);
         glib::timeout_add_local(Duration::from_secs(1), move || {
             if win_weak.upgrade().is_none() {
                 return glib::ControlFlow::Break;
             }
             let lang = lang_cell.get();
-            let snap = st.borrow().snapshot();
+            let mut snap = st.borrow().snapshot();
+            if !snap.connected {
+                let t = reconnect_ticks.get().wrapping_add(1);
+                if t >= 3 {
+                    reconnect_ticks.set(0);
+                    if st.borrow_mut().reconnect().is_ok() {
+                        snap = st.borrow().snapshot();
+                    }
+                } else {
+                    reconnect_ticks.set(t);
+                }
+            } else {
+                reconnect_ticks.set(0);
+            }
             if let Some(ref handles) = *power_cell.borrow() {
                 handles.update_telemetry(&snap, lang);
             }

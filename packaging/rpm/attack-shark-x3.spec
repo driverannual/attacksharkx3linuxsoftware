@@ -74,5 +74,9 @@ fi
 %{_datadir}/icons/hicolor/*/apps/%{app_id}-light.png
 
 %changelog
+* Fri Dec 18 2026 driverannual <driverannual@users.noreply.github.com> - 0.1.1-1
+- Fix tray icon registration, live battery tooltip, and auto-reconnect
+- Separate Active DPI Stage card from the 8 DPI stage rows
+
 * Fri Dec 18 2026 driverannual <driverannual@users.noreply.github.com> - 0.1.0-1
 - Initial RPM release for Fedora / DNF

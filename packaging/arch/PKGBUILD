@@ -1,5 +1,5 @@
 pkgname=attack-shark-x3
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc='Linux configuration app, CLI, and HID driver for the Attack Shark X3 mouse'
 arch=('x86_64')

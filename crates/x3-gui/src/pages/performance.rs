@@ -163,6 +163,12 @@ pub fn build(state: SharedState, lang: Lang) -> adw::PreferencesPage {
     }
     dpi_group.add(&active_stage_row);
 
+    let stages_list = gtk4::ListBox::builder()
+        .selection_mode(gtk4::SelectionMode::None)
+        .margin_top(12)
+        .css_classes(["boxed-list"])
+        .build();
+
     for (idx, stage) in stages.iter().enumerate() {
         let row = adw::ActionRow::builder()
             .title(format!("{stage_word} {}", idx + 1))
@@ -213,8 +219,10 @@ pub fn build(state: SharedState, lang: Lang) -> adw::PreferencesPage {
 
         row.add_prefix(&enable_switch);
         row.add_suffix(&spin);
-        dpi_group.add(&row);
+        stages_list.append(&row);
     }
+
+    dpi_group.add(&stages_list);
 
     page.add(&dpi_group);
     page
