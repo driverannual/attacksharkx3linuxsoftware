@@ -12,12 +12,76 @@ use serde::{Deserialize, Serialize};
 use crate::error::Result;
 use crate::profile::{MacroDefinition, MouseProfile};
 
+/// Application UI theme preference.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AppTheme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl AppTheme {
+    pub const ALL: &'static [AppTheme] = &[AppTheme::System, AppTheme::Light, AppTheme::Dark];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::System => "Follow System",
+            Self::Light => "Light",
+            Self::Dark => "Dark",
+        }
+    }
+
+    pub const fn index(self) -> u32 {
+        match self {
+            Self::System => 0,
+            Self::Light => 1,
+            Self::Dark => 2,
+        }
+    }
+
+    pub fn from_index(idx: u32) -> Self {
+        match idx {
+            1 => Self::Light,
+            2 => Self::Dark,
+            _ => Self::System,
+        }
+    }
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// Desktop application behavior & appearance settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppSettings {
+    /// Keep the application running in the system tray when the window is closed.
+    #[serde(default = "default_true")]
+    pub persist_in_tray: bool,
+    /// Color scheme preference (Follow System, Light, or Dark).
+    #[serde(default)]
+    pub theme: AppTheme,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            persist_in_tray: true,
+            theme: AppTheme::System,
+        }
+    }
+}
+
 /// Root configuration stored on disk.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
     pub active_profile_index: usize,
     pub profiles: Vec<MouseProfile>,
     pub macros: Vec<MacroDefinition>,
+    #[serde(default)]
+    pub app_settings: AppSettings,
 }
 
 impl Default for AppConfig {
@@ -26,6 +90,7 @@ impl Default for AppConfig {
             active_profile_index: 0,
             profiles: vec![MouseProfile::default()],
             macros: Vec::new(),
+            app_settings: AppSettings::default(),
         }
     }
 }

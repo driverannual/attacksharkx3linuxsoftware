@@ -2,6 +2,7 @@
 
 mod pages;
 mod state;
+mod tray;
 mod window;
 
 use std::path::PathBuf;
@@ -19,13 +20,11 @@ fn register_local_icon_theme() {
     };
     let theme = gtk4::IconTheme::for_display(&display);
 
-    // 1. Current working directory `./assets/icons`
     let cwd_icons = PathBuf::from("assets/icons");
     if cwd_icons.is_dir() {
         theme.add_search_path(&cwd_icons);
     }
 
-    // 2. Executable-relative fallback (e.g. `target/release/../../assets/icons`)
     if let Ok(exe) = std::env::current_exe() {
         for ancestor in exe.ancestors().skip(1).take(4) {
             let candidate = ancestor.join("assets/icons");
@@ -48,6 +47,12 @@ fn main() -> glib::ExitCode {
     });
 
     app.connect_activate(|app| {
+        // Single-instance behavior: if already running hidden in the tray, restore the window
+        if let Some(existing) = app.windows().into_iter().next() {
+            existing.set_visible(true);
+            existing.present();
+            return;
+        }
         let win = window::build_window(app);
         win.present();
     });

@@ -3,6 +3,7 @@ name = "x3-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "Command-line driver utility for the Attack Shark X3 mouse on Linux"
 
 [[bin]]

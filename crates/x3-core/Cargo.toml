@@ -3,6 +3,7 @@ name = "x3-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "Core USB HID protocol and hardware driver library for the Attack Shark X3 mouse"
 
 [dependencies]

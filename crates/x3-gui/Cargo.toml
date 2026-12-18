@@ -3,6 +3,7 @@ name = "x3-gui"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "GTK4 + libadwaita Linux configuration app for the Attack Shark X3 mouse"
 
 [[bin]]
@@ -13,3 +14,5 @@ path = "src/main.rs"
 x3-core.workspace = true
 gtk4.workspace = true
 adw.workspace = true
+ksni.workspace = true
+png.workspace = true

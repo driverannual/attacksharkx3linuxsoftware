@@ -11,7 +11,7 @@ pub mod profile;
 pub mod protocol;
 
 pub use button::{ButtonAction, PhysicalButton};
-pub use config::AppConfig;
+pub use config::{AppConfig, AppSettings, AppTheme};
 pub use device::{discover_devices, ConnectionMode, DiscoveredDevice, LiveDeviceState, X3Device};
 pub use error::{Result, X3Error};
 pub use profile::{

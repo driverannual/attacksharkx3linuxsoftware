@@ -1,6 +1,8 @@
 //! Main `adw::ApplicationWindow` hosting the ViewStack, live status header/banner,
-//! non-blocking background Apply action, and Reset action.
+//! system tray integration with live battery tooltip, non-blocking Apply, and Reset.
 
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::Duration;
@@ -9,15 +11,19 @@ use adw::prelude::*;
 use gtk4::glib;
 use x3_core::{ConnectionMode, MouseProfile};
 
-use crate::pages::{buttons, macros, performance, power};
+use crate::pages::{buttons_macros, performance, power, settings};
 use crate::state::AppState;
+use crate::tray::{TrayCommand, TrayController};
 
-/// Construct and present the main Attack Shark X3 configuration window.
+/// Construct and wire the main Attack Shark X3 configuration window.
 pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
     let state = AppState::new();
 
+    // Apply saved theme immediately before building/presenting widgets
+    settings::apply_theme(state.borrow().config.app_settings.theme);
+
     // =========================================================================
-    // ViewStack + Pages
+    // ViewStack + 4 Modular Pages
     // =========================================================================
     let stack = adw::ViewStack::new();
 
@@ -29,28 +35,28 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         "preferences-system-symbolic",
     );
 
-    let btn_page = buttons::build(state.clone());
+    let btn_macro_page = buttons_macros::build(state.clone());
     stack.add_titled_with_icon(
-        &btn_page,
-        Some("buttons"),
-        "Buttons",
+        &btn_macro_page,
+        Some("buttons_macros"),
+        "Buttons and Macros",
         "input-mouse-symbolic",
-    );
-
-    let macro_page = macros::build(state.clone());
-    stack.add_titled_with_icon(
-        &macro_page,
-        Some("macros"),
-        "Macros",
-        "input-keyboard-symbolic",
     );
 
     let power_handles = power::build(state.clone());
     stack.add_titled_with_icon(
         &power_handles.page,
         Some("power"),
-        "Power & LED",
+        "Power",
         "battery-full-symbolic",
+    );
+
+    let settings_page = settings::build(state.clone());
+    stack.add_titled_with_icon(
+        &settings_page,
+        Some("settings"),
+        "Settings",
+        "emblem-system-symbolic",
     );
 
     // =========================================================================
@@ -65,7 +71,6 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         .title_widget(&view_switcher)
         .build();
 
-    // Left side: Live status badge
     let status_label = gtk4::Label::builder()
         .label("Disconnected")
         .css_classes(["caption", "dim-label"])
@@ -73,7 +78,6 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         .build();
     header_bar.pack_start(&status_label);
 
-    // Right side: Reset + Apply buttons
     let apply_btn = gtk4::Button::builder()
         .label("Apply")
         .css_classes(["suggested-action"])
@@ -91,13 +95,13 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
     // =========================================================================
     // Disconnected / Asleep Banner
     // =========================================================================
+    let initial_snap = state.borrow().snapshot();
     let banner = adw::Banner::builder()
         .title("Attack Shark X3 not detected — connect via USB-C or 2.4 GHz dongle")
         .button_label("Reconnect")
-        .revealed(!state.borrow().snapshot().connected)
+        .revealed(!initial_snap.connected)
         .build();
 
-    // Main content container
     let content_box = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
     content_box.append(&banner);
     content_box.append(&stack);
@@ -109,6 +113,85 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
     let toast_overlay = adw::ToastOverlay::new();
     toast_overlay.set_child(Some(&toolbar_view));
 
+    let window = adw::ApplicationWindow::builder()
+        .application(app)
+        .title("Attack Shark X3")
+        .default_width(920)
+        .default_height(700)
+        .content(&toast_overlay)
+        .build();
+
+    // =========================================================================
+    // System Tray Service (StatusNotifierItem) with Live Battery Hover Tooltip
+    // =========================================================================
+    let (tray_tx, tray_rx) = mpsc::channel::<TrayCommand>();
+    let style_mgr = adw::StyleManager::default();
+    let tray = Rc::new(RefCell::new(TrayController::spawn(
+        tray_tx,
+        &initial_snap,
+        !style_mgr.is_dark(),
+    )));
+
+    // Keep tray icon color synced with theme changes
+    {
+        let tray_c = tray.clone();
+        style_mgr.connect_dark_notify(move |mgr| {
+            tray_c.borrow_mut().set_use_dark_icon(!mgr.is_dark());
+        });
+    }
+
+    // Track explicit quit from tray menu vs window close button
+    let quitting = Rc::new(Cell::new(false));
+
+    // Close button behavior: hide to tray if `persist_in_tray` is enabled
+    {
+        let st = state.clone();
+        let tray_c = tray.clone();
+        let quit_c = quitting.clone();
+        window.connect_close_request(move |win| {
+            let persist = st.borrow().config.app_settings.persist_in_tray;
+            if persist && !quit_c.get() {
+                win.set_visible(false);
+                glib::Propagation::Stop
+            } else {
+                tray_c.borrow_mut().shutdown();
+                glib::Propagation::Proceed
+            }
+        });
+    }
+
+    // Poll TrayCommand channel (ShowWindow / Quit) on GTK main thread
+    {
+        let win_weak = window.downgrade();
+        let tray_c = tray.clone();
+        let quit_c = quitting.clone();
+        glib::timeout_add_local(Duration::from_millis(100), move || {
+            while let Ok(cmd) = tray_rx.try_recv() {
+                match cmd {
+                    TrayCommand::ShowWindow => {
+                        if let Some(win) = win_weak.upgrade() {
+                            win.set_visible(true);
+                            win.present();
+                        }
+                    }
+                    TrayCommand::Quit => {
+                        quit_c.set(true);
+                        tray_c.borrow_mut().shutdown();
+                        if let Some(win) = win_weak.upgrade() {
+                            win.close();
+                        }
+                        return glib::ControlFlow::Break;
+                    }
+                }
+            }
+            if win_weak.upgrade().is_none() {
+                glib::ControlFlow::Break
+            } else {
+                glib::ControlFlow::Continue
+            }
+        });
+    }
+
     // =========================================================================
     // Reconnect Action
     // =========================================================================
@@ -116,11 +199,14 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         let st = state.clone();
         let toast = toast_overlay.clone();
         let banner_c = banner.clone();
+        let tray_c = tray.clone();
         banner.connect_button_clicked(move |_| {
             let res = st.borrow_mut().reconnect();
             match res {
                 Ok(mode) => {
                     banner_c.set_revealed(false);
+                    let snap = st.borrow().snapshot();
+                    tray_c.borrow_mut().update_telemetry(&snap);
                     toast.add_toast(adw::Toast::new(&format!("Connected via {}", mode.label())));
                 }
                 Err(err) => {
@@ -218,15 +304,21 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
     }
 
     // =========================================================================
-    // Periodic Telemetry Refresh (every 1 second)
+    // Periodic Telemetry Refresh (every 1 second: Header + Power Page + Tray)
     // =========================================================================
     {
         let st = state.clone();
         let status_c = status_label.clone();
         let banner_c = banner.clone();
+        let tray_c = tray.clone();
+        let win_weak = window.downgrade();
         glib::timeout_add_local(Duration::from_secs(1), move || {
+            if win_weak.upgrade().is_none() {
+                return glib::ControlFlow::Break;
+            }
             let snap = st.borrow().snapshot();
             power_handles.update_telemetry(&snap);
+            tray_c.borrow_mut().update_telemetry(&snap);
 
             if !snap.connected {
                 status_c.set_label("Disconnected");
@@ -243,7 +335,7 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
                 let label = match snap.mode {
                     Some(ConnectionMode::Wired) => "Wired USB".to_string(),
                     Some(ConnectionMode::Wireless24G) => match snap.battery_percent {
-                        Some(pct) => format!("2.4 GHz · {pct}%"),
+                        Some(pct) => format!("Battery - {pct}%"),
                         None => "2.4 GHz".to_string(),
                     },
                     None => "Connected".to_string(),
@@ -253,14 +345,6 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
             glib::ControlFlow::Continue
         });
     }
-
-    let window = adw::ApplicationWindow::builder()
-        .application(app)
-        .title("Attack Shark X3")
-        .default_width(880)
-        .default_height(700)
-        .content(&toast_overlay)
-        .build();
 
     window
 }

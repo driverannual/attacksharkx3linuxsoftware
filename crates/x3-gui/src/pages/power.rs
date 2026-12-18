@@ -1,9 +1,7 @@
-//! Power, Lighting & Profile page: Live battery indicator, sleep timers,
-//! RGB LED configuration (Report `0x05`), and local profile management.
+//! Power page: Live connection & battery gauge plus wireless sleep timers.
 
 use adw::prelude::*;
-use gtk4::gdk;
-use x3_core::{ConnectionMode, LightMode, Rgb};
+use x3_core::ConnectionMode;
 
 use crate::state::{DeviceSnapshot, SharedState};
 
@@ -19,7 +17,8 @@ impl PowerPageHandles {
     /// Refresh connection & battery display from a live [`DeviceSnapshot`].
     pub fn update_telemetry(&self, snap: &DeviceSnapshot) {
         if !snap.connected {
-            self.connection_row.set_subtitle("Disconnected — plug in USB-C or 2.4 GHz dongle");
+            self.connection_row
+                .set_subtitle("Disconnected — plug in USB-C or 2.4 GHz dongle");
             self.battery_row.set_subtitle("Unavailable");
             self.battery_bar.set_value(0.0);
             return;
@@ -34,7 +33,7 @@ impl PowerPageHandles {
             self.battery_row.set_subtitle("Charging / USB Powered");
             self.battery_bar.set_value(1.0);
         } else if let Some(pct) = snap.battery_percent {
-            self.battery_row.set_subtitle(&format!("{pct}%"));
+            self.battery_row.set_subtitle(&format!("Battery - {pct}%"));
             self.battery_bar.set_value(f64::from(pct) / 100.0);
         } else {
             self.battery_row
@@ -44,10 +43,10 @@ impl PowerPageHandles {
     }
 }
 
-/// Build the Power & Lighting `adw::PreferencesPage`.
+/// Build the Power `adw::PreferencesPage`.
 pub fn build(state: SharedState) -> PowerPageHandles {
     let page = adw::PreferencesPage::builder()
-        .title("Power & LED")
+        .title("Power")
         .icon_name("battery-full-symbolic")
         .build();
 
@@ -88,16 +87,12 @@ pub fn build(state: SharedState) -> PowerPageHandles {
         .description("Configure idle sleep and deep sleep timers for 2.4 GHz wireless mode")
         .build();
 
-    let (init_sleep_min, init_deep_min, init_mode, init_bright, init_speed, init_color) = {
+    let (init_sleep_min, init_deep_min) = {
         let s = state.borrow();
         let p = s.config.active_profile();
         (
             f64::from(p.sleep_time_half_min) * 0.5,
             f64::from(p.deep_sleep_min),
-            p.light_mode as u32,
-            f64::from(p.light_brightness),
-            f64::from(p.light_breath_speed),
-            p.light_color,
         )
     };
 
@@ -132,97 +127,6 @@ pub fn build(state: SharedState) -> PowerPageHandles {
     }
     power_group.add(&deep_sleep_row);
     page.add(&power_group);
-
-    // =========================================================================
-    // Group 3: Lighting Settings (Report 0x05)
-    // =========================================================================
-    let light_group = adw::PreferencesGroup::builder()
-        .title("Lighting")
-        .description("LED effect, brightness, breathing speed, and static color")
-        .build();
-
-    let mode_labels: Vec<&str> = LightMode::ALL.iter().map(|m| m.label()).collect();
-    let light_mode_row = adw::ComboRow::builder()
-        .title("LED Mode")
-        .model(&gtk4::StringList::new(&mode_labels))
-        .selected(init_mode)
-        .build();
-    {
-        let st = state.clone();
-        light_mode_row.connect_selected_notify(move |row| {
-            let idx = row.selected() as usize;
-            if let Some(&mode) = LightMode::ALL.get(idx) {
-                let mut s = st.borrow_mut();
-                s.config.active_profile_mut().light_mode = mode;
-                s.dirty = true;
-            }
-        });
-    }
-    light_group.add(&light_mode_row);
-
-    let bright_row = adw::SpinRow::with_range(1.0, 8.0, 1.0);
-    bright_row.set_title("Brightness");
-    bright_row.set_subtitle("1 (dimmest) to 8 (brightest) for Static mode");
-    bright_row.set_value(init_bright);
-    {
-        let st = state.clone();
-        bright_row.connect_value_notify(move |row| {
-            let mut s = st.borrow_mut();
-            s.config.active_profile_mut().light_brightness =
-                row.value().round().clamp(1.0, 8.0) as u8;
-            s.dirty = true;
-        });
-    }
-    light_group.add(&bright_row);
-
-    let speed_row = adw::SpinRow::with_range(4.0, 8.0, 1.0);
-    speed_row.set_title("Breathing Speed");
-    speed_row.set_subtitle("4 (slowest) to 8 (fastest)");
-    speed_row.set_value(init_speed);
-    {
-        let st = state.clone();
-        speed_row.connect_value_notify(move |row| {
-            let mut s = st.borrow_mut();
-            s.config.active_profile_mut().light_breath_speed =
-                row.value().round().clamp(4.0, 8.0) as u8;
-            s.dirty = true;
-        });
-    }
-    light_group.add(&speed_row);
-
-    let color_row = adw::ActionRow::builder()
-        .title("LED Color")
-        .subtitle("Color used for Static / Breathing LED modes")
-        .build();
-    let color_dialog = gtk4::ColorDialog::builder()
-        .title("LED Color")
-        .with_alpha(false)
-        .build();
-    let color_btn = gtk4::ColorDialogButton::new(Some(color_dialog));
-    color_btn.set_valign(gtk4::Align::Center);
-    color_btn.set_rgba(&gdk::RGBA::new(
-        f32::from(init_color.r) / 255.0,
-        f32::from(init_color.g) / 255.0,
-        f32::from(init_color.b) / 255.0,
-        1.0,
-    ));
-    {
-        let st = state.clone();
-        color_btn.connect_rgba_notify(move |btn| {
-            let rgba = btn.rgba();
-            let mut s = st.borrow_mut();
-            s.config.active_profile_mut().light_color = Rgb::new(
-                (rgba.red() * 255.0).round() as u8,
-                (rgba.green() * 255.0).round() as u8,
-                (rgba.blue() * 255.0).round() as u8,
-            );
-            s.dirty = true;
-        });
-    }
-    color_row.add_suffix(&color_btn);
-    light_group.add(&color_row);
-
-    page.add(&light_group);
 
     let handles = PowerPageHandles {
         page,

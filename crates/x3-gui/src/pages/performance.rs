@@ -1,10 +1,8 @@
-//! Performance page: DPI stages (50–26,000 DPI), indicator LED colors,
-//! Polling Rate (125–1000 Hz), LOD (1/2 mm), Motion Sync, Ripple, Angle Snap,
-//! and Key Debounce (4–50 ms).
+//! Performance page: DPI stages (50–26,000 DPI), Polling Rate (125–1000 Hz),
+//! LOD (1/2 mm), Motion Sync, Ripple Control, Angle Snapping, and Key Debounce (4–50 ms).
 
 use adw::prelude::*;
-use gtk4::{gdk, glib};
-use x3_core::{DpiStage, LiftOffDistance, PollingRate, Rgb};
+use x3_core::{DpiStage, LiftOffDistance, PollingRate};
 
 use crate::state::SharedState;
 
@@ -149,7 +147,7 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
     // =========================================================================
     let dpi_group = adw::PreferencesGroup::builder()
         .title("DPI Stages")
-        .description("Configure up to 8 DPI presets (50–26,000 DPI, 50 DPI step) and LED indicator colors")
+        .description("Configure up to 8 DPI presets (50–26,000 DPI in 50 DPI steps)")
         .build();
 
     let (active_stage, stages) = {
@@ -182,14 +180,12 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
             .subtitle(format!("{} DPI", stage.dpi))
             .build();
 
-        // Enable toggle
         let enable_switch = gtk4::Switch::builder()
             .active(stage.enabled)
             .valign(gtk4::Align::Center)
             .tooltip_text("Enable stage in DPI cycle")
             .build();
 
-        // DPI spin button (50..=26000, step 50)
         let adj = gtk4::Adjustment::new(f64::from(stage.dpi), 50.0, 26_000.0, 50.0, 200.0, 0.0);
         let spin = gtk4::SpinButton::builder()
             .adjustment(&adj)
@@ -199,20 +195,6 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
             .width_chars(6)
             .sensitive(stage.enabled)
             .build();
-
-        // LED color picker button
-        let color_dialog = gtk4::ColorDialog::builder()
-            .title(format!("Stage {} LED Color", idx + 1))
-            .with_alpha(false)
-            .build();
-        let color_btn = gtk4::ColorDialogButton::new(Some(color_dialog));
-        color_btn.set_valign(gtk4::Align::Center);
-        color_btn.set_rgba(&gdk::RGBA::new(
-            f32::from(stage.color.r) / 255.0,
-            f32::from(stage.color.g) / 255.0,
-            f32::from(stage.color.b) / 255.0,
-            1.0,
-        ));
 
         {
             let st = state.clone();
@@ -240,31 +222,11 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
             });
         }
 
-        {
-            let st = state.clone();
-            color_btn.connect_rgba_notify(move |btn| {
-                let rgba = btn.rgba();
-                let rgb = Rgb::new(
-                    (rgba.red() * 255.0).round() as u8,
-                    (rgba.green() * 255.0).round() as u8,
-                    (rgba.blue() * 255.0).round() as u8,
-                );
-                let mut s = st.borrow_mut();
-                s.config.active_profile_mut().dpi_stages[idx].color = rgb;
-                s.dirty = true;
-            });
-        }
-
         row.add_prefix(&enable_switch);
         row.add_suffix(&spin);
-        row.add_suffix(&color_btn);
         dpi_group.add(&row);
     }
 
     page.add(&dpi_group);
-
-    // Keep unused import warning away if glib is used later
-    let _ = glib::Priority::DEFAULT;
-
     page
 }

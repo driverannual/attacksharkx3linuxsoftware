@@ -21,15 +21,13 @@ Attack Shark X3 Linux Driver/
 
 ### Supported Features
 - **Wired USB (`1D57:FA61`)** and **2.4 GHz Wireless Dongle (`1D57:FA60`)** with automatic ACK retries (`0x5010`)
-- **DPI Stages:** Up to 8 stages (`50–26,000 DPI` in `50 DPI` steps) + per-stage indicator LED colors
-- **Polling Rate:** `125 Hz`, `250 Hz`, `500 Hz`, `1000 Hz`
-- **PAW3395 Sensor Controls:** Lift-Off Distance (`1 mm` / `2 mm`), Motion Sync, Ripple Control, Angle Snapping
-- **Key Debounce:** `4–50 ms` (`2 ms` increments)
-- **Power & Battery:** Live 2.4 GHz battery percentage (`10%–100%`) & sleep/wake monitoring, Sleep Timer (`0.5–30.0 min`), Deep Sleep Timer (`1–60 min`)
-- **Lighting:** LED modes, brightness, breathing speed, static RGB color
-- **Button Remapping:** All physical buttons + scroll wheel, media controls, and custom modifier+key shortcuts
-- **Hardware Macros:** Up to 46 key steps per macro, automatic 3×64-byte USB Feature chunking (`Report 0x09`)
-- **Local Config Persistence:** Saved automatically to `~/.config/attack-shark-x3/config.json`
+- **System Tray Persistence:** Minimizes to the Linux system tray (StatusNotifierItem / AppIndicator) with a live battery hover tooltip (e.g. `Battery - 70%`) that updates automatically (configurable in Settings)
+- **Performance:** Up to 8 DPI stages (`50–26,000 DPI` in `50 DPI` steps), Polling Rate (`125 / 250 / 500 / 1000 Hz`), Lift-Off Distance (`1 mm` / `2 mm`), Motion Sync, Ripple Control, Angle Snapping, and Key Debounce (`4–50 ms`)
+- **Buttons and Macros:** Physical button & scroll remapping + hardware macro editor (up to 46 steps, chunked `Report 0x09` upload)
+- **Power:** Live 2.4 GHz battery percentage (`10%–100%`) & sleep/wake status, Sleep Timer (`0.5–30.0 min`), Deep Sleep Timer (`1–60 min`)
+- **Settings & Appearance:** Follow System / Light / Dark theme switching with theme-adaptive logo, tray persistence toggle, and local config persistence (`~/.config/attack-shark-x3/config.json`)
+
+> **Disclaimer:** This is an independent, community-developed open-source project licensed under **GPL-3.0**. It has no affiliation, endorsement, or relationship with Attack Shark or its parent company.
 
 ---
 

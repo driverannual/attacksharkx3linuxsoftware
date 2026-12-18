@@ -1,4 +1,5 @@
-//! Macros page: Create, edit, and assign hardware macros (Report `0x09`, up to 46 steps).
+//! Combined Buttons & Macros page: Remap physical Attack Shark X3 buttons
+//! (Report `0x08`) and create/edit/bind hardware macros (Report `0x09`).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -9,19 +10,82 @@ use x3_core::{ButtonAction, MacroDefinition, MacroEvent, MacroRepeatMode, Physic
 
 use crate::state::SharedState;
 
-/// Build the Macros `adw::PreferencesPage`.
+/// Build the combined "Buttons and Macros" `adw::PreferencesPage`.
 pub fn build(state: SharedState) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::builder()
-        .title("Macros")
-        .icon_name("input-keyboard-symbolic")
+        .title("Buttons and Macros")
+        .icon_name("input-mouse-symbolic")
         .build();
 
     // =========================================================================
-    // Group 1: Create / Select Macro
+    // Group 1: Physical Button Mapping
+    // =========================================================================
+    let btn_group = adw::PreferencesGroup::builder()
+        .title("Button Mapping")
+        .description("Assign actions or macros to physical buttons and scroll wheel")
+        .build();
+
+    let presets = ButtonAction::ui_presets();
+    let preset_labels: Vec<&str> = presets.iter().map(|(lbl, _)| *lbl).collect();
+
+    for &phys_btn in PhysicalButton::ALL {
+        let current = state.borrow().config.active_profile().button(phys_btn).clone();
+
+        let mut labels: Vec<String> = preset_labels.iter().map(|s| s.to_string()).collect();
+        let mut actions: Vec<ButtonAction> = presets.iter().map(|(_, a)| a.clone()).collect();
+
+        {
+            let s = state.borrow();
+            for m in &s.config.macros {
+                labels.push(format!("Macro: {}", m.name));
+                actions.push(ButtonAction::Macro {
+                    macro_name: m.name.clone(),
+                });
+            }
+        }
+
+        let selected_idx = match actions.iter().position(|a| a == &current) {
+            Some(i) => i,
+            None => {
+                labels.push(current.display_label());
+                actions.push(current);
+                actions.len() - 1
+            }
+        };
+
+        let label_refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
+        let row = adw::ComboRow::builder()
+            .title(phys_btn.label())
+            .subtitle(format!("Firmware slot {}", phys_btn.slot_id_1based()))
+            .model(&gtk4::StringList::new(&label_refs))
+            .selected(selected_idx as u32)
+            .build();
+
+        {
+            let st = state.clone();
+            row.connect_selected_notify(move |combo| {
+                let idx = combo.selected() as usize;
+                if let Some(action) = actions.get(idx) {
+                    let mut s = st.borrow_mut();
+                    s.config
+                        .active_profile_mut()
+                        .set_button(phys_btn, action.clone());
+                    s.dirty = true;
+                }
+            });
+        }
+
+        btn_group.add(&row);
+    }
+
+    page.add(&btn_group);
+
+    // =========================================================================
+    // Group 2: Macro Library
     // =========================================================================
     let manage_group = adw::PreferencesGroup::builder()
         .title("Macro Library")
-        .description("Macros are stored locally and uploaded in 3x64-byte chunks (Report 0x09) when bound to a button")
+        .description("Create hardware macros (up to 46 steps, uploaded via Report 0x09)")
         .build();
 
     let name_entry = adw::EntryRow::builder()
@@ -44,11 +108,11 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
     page.add(&manage_group);
 
     // =========================================================================
-    // Group 2: Macro Step Editor (add key press/release + delay)
+    // Group 3: Macro Step Editor & Button Binding
     // =========================================================================
     let editor_group = adw::PreferencesGroup::builder()
-        .title("Step Editor")
-        .description("Append key press/release steps (10 ms hardware resolution; delays > 1270 ms are auto-split)")
+        .title("Macro Step Editor")
+        .description("Append key press/release steps (10 ms resolution) and bind to a button")
         .build();
 
     let key_names: Vec<&str> = HID_KEYS.iter().map(|k| k.name).collect();
@@ -81,8 +145,8 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
     editor_group.add(&repeat_cnt_row);
 
     let step_actions_row = adw::ActionRow::builder()
-        .title("Add Step to Selected Macro")
-        .subtitle("Select a macro above, then insert a key tap (Down + Up) or bind to a button")
+        .title("Edit Selected Macro")
+        .subtitle("Select a macro above, then append key taps or bind to a button")
         .build();
 
     let add_tap_btn = gtk4::Button::builder()
@@ -98,7 +162,6 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
     step_actions_row.add_suffix(&clear_btn);
     editor_group.add(&step_actions_row);
 
-    // Quick bind selected macro to a physical button
     let btn_labels: Vec<&str> = PhysicalButton::ALL.iter().map(|b| b.label()).collect();
     let bind_btn_row = adw::ComboRow::builder()
         .title("Bind Selected Macro to Button")
@@ -120,10 +183,8 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
     editor_group.add(&steps_list_box);
     page.add(&editor_group);
 
-    // Track currently selected macro index
     let selected_macro: Rc<RefCell<Option<usize>>> = Rc::new(RefCell::new(None));
 
-    // Helper to refresh the steps list for the selected macro
     let refresh_steps: Rc<dyn Fn()> = {
         let st = state.clone();
         let sel = selected_macro.clone();
@@ -155,7 +216,12 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
             for (i, ev) in m.events.iter().enumerate() {
                 let dir = if ev.is_down { "DOWN" } else { "UP" };
                 let row = adw::ActionRow::builder()
-                    .title(format!("#{}  {}  {}", i + 1, dir, keycodes::key_name(ev.hid_keycode)))
+                    .title(format!(
+                        "#{}  {}  {}",
+                        i + 1,
+                        dir,
+                        keycodes::key_name(ev.hid_keycode)
+                    ))
                     .subtitle(format!("Delay: {} ms", ev.delay_ms))
                     .build();
                 steps_box.append(&row);
@@ -163,7 +229,6 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
         })
     };
 
-    // Helper to rebuild the macro library list
     let refresh_macros: Rc<dyn Fn()> = {
         let st = state.clone();
         let sel = selected_macro.clone();
@@ -226,7 +291,6 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
         })
     };
 
-    // Selection handler
     {
         let sel = selected_macro.clone();
         let st = state.clone();
@@ -248,7 +312,6 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
         });
     }
 
-    // Create Macro button
     {
         let st = state.clone();
         let sel = selected_macro.clone();
@@ -274,7 +337,6 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
         });
     }
 
-    // Add Key Tap (Down + Up)
     {
         let st = state.clone();
         let sel = selected_macro.clone();
@@ -318,7 +380,6 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
         });
     }
 
-    // Clear Steps
     {
         let st = state.clone();
         let sel = selected_macro.clone();
@@ -338,7 +399,6 @@ pub fn build(state: SharedState) -> adw::PreferencesPage {
         });
     }
 
-    // Bind macro to physical button
     {
         let st = state.clone();
         let sel = selected_macro.clone();

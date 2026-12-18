@@ -13,7 +13,6 @@ pub struct DeviceSnapshot {
     pub mode: Option<ConnectionMode>,
     pub battery_percent: Option<u8>,
     pub awake: bool,
-    pub reported_dpi_index: Option<usize>,
 }
 
 impl Default for DeviceSnapshot {
@@ -23,7 +22,6 @@ impl Default for DeviceSnapshot {
             mode: None,
             battery_percent: None,
             awake: true,
-            reported_dpi_index: None,
         }
     }
 }
@@ -67,7 +65,6 @@ impl AppState {
                     mode: Some(dev.mode()),
                     battery_percent: live.battery_percent,
                     awake: live.awake && !live.is_heartbeat_stale(),
-                    reported_dpi_index: live.reported_dpi_index,
                 }
             }
             None => DeviceSnapshot::default(),
