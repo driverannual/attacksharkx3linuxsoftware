@@ -85,6 +85,9 @@ jobs:
       - name: Install Fedora build & RPM dependencies
         run: |
           dnf install -y \
+            --setopt=install_weak_deps=False \
+            --setopt=tsflags=nodocs \
+            --setopt=max_parallel_downloads=10 \
             git \
             gcc \
             rust \
