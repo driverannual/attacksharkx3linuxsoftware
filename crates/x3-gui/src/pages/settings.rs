@@ -1,12 +1,13 @@
 //! Settings & About page: System tray persistence toggle, Light/Dark/System
-//! theme selector, Language selector (System/EN/PT/ES/FR), theme-adaptive logo,
-//! GitHub repository link, author, GPL-3.0 license, and unofficial disclaimer.
+//! theme selector, Language selector (System/EN/PT/ES/FR), JSON Backup
+//! Export/Import section, theme-adaptive logo, GitHub repository link, author,
+//! GPL-3.0 license, and unofficial disclaimer.
 
 use std::rc::Rc;
 
 use adw::prelude::*;
-use gtk4::{gdk, glib};
-use x3_core::{AppLanguage, AppTheme};
+use gtk4::{gdk, gio, glib};
+use x3_core::{AppConfig, AppLanguage, AppTheme};
 
 use crate::i18n::Lang;
 use crate::state::SharedState;
@@ -36,17 +37,40 @@ fn load_logo_texture(dark_theme: bool) -> Option<gdk::Texture> {
     gdk::Texture::from_bytes(&glib::Bytes::from_static(bytes)).ok()
 }
 
+fn make_json_file_dialog(title: &str, filter_label: &str) -> gtk4::FileDialog {
+    let dialog = gtk4::FileDialog::builder()
+        .title(title)
+        .modal(true)
+        .build();
+
+    let json_filter = gtk4::FileFilter::new();
+    json_filter.set_name(Some(filter_label));
+    json_filter.add_suffix("json");
+    json_filter.add_mime_type("application/json");
+
+    let filters = gio::ListStore::new::<gtk4::FileFilter>();
+    filters.append(&json_filter);
+    dialog.set_filters(Some(&filters));
+    dialog.set_default_filter(Some(&json_filter));
+    dialog
+}
+
 /// Build the localized Settings & About `adw::PreferencesPage`.
 pub fn build(
     state: SharedState,
     lang: Lang,
-    on_language_changed: Rc<dyn Fn(Lang)>,
+    window: adw::ApplicationWindow,
+    on_rebuild_ui: Rc<dyn Fn(Lang)>,
+    on_toast: Rc<dyn Fn(String)>,
 ) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::builder()
         .title(lang.tab_settings())
         .icon_name("emblem-system-symbolic")
         .build();
 
+    // =========================================================================
+    // Group 1: Application
+    // =========================================================================
     let app_group = adw::PreferencesGroup::builder()
         .title(lang.app_settings_group())
         .description(lang.app_settings_desc())
@@ -115,7 +139,7 @@ pub fn build(
         .build();
     {
         let st = state.clone();
-        let cb = on_language_changed.clone();
+        let cb = on_rebuild_ui.clone();
         lang_row.connect_selected_notify(move |row| {
             let chosen = AppLanguage::from_index(row.selected());
             {
@@ -134,7 +158,113 @@ pub fn build(
     page.add(&app_group);
 
     // =========================================================================
-    // Group 2: About & Adaptive Logo
+    // Group 2: Backup & Restore (Readable JSON Export / Import)
+    // =========================================================================
+    let backup_group = adw::PreferencesGroup::builder()
+        .title(lang.backup_group())
+        .description(lang.backup_desc())
+        .build();
+
+    let export_row = adw::ActionRow::builder()
+        .title(lang.export_config_title())
+        .subtitle(lang.export_config_sub())
+        .build();
+    export_row.add_prefix(&gtk4::Image::from_icon_name("document-save-symbolic"));
+
+    let export_btn = gtk4::Button::builder()
+        .label(lang.export_btn())
+        .valign(gtk4::Align::Center)
+        .build();
+    export_row.add_suffix(&export_btn);
+    backup_group.add(&export_row);
+
+    {
+        let st = state.clone();
+        let win = window.clone();
+        let toast_fn = on_toast.clone();
+        export_btn.connect_clicked(move |_| {
+            let dialog = make_json_file_dialog(lang.dialog_export_title(), lang.json_filter_name());
+            dialog.set_initial_name(Some("attack-shark-x3-backup.json"));
+
+            let st_save = st.clone();
+            let toast_save = toast_fn.clone();
+            dialog.save(Some(&win), gio::Cancellable::NONE, move |res| {
+                if let Ok(file) = res {
+                    if let Some(mut path) = file.path() {
+                        if path.extension().is_none() {
+                            path.set_extension("json");
+                        }
+                        match st_save.borrow().config.save_to(&path) {
+                            Ok(()) => toast_save(lang.toast_exported().to_string()),
+                            Err(err) => {
+                                toast_save(format!("{} {err}", lang.toast_export_failed()));
+                            }
+                        }
+                    }
+                }
+            });
+        });
+    }
+
+    let import_row = adw::ActionRow::builder()
+        .title(lang.import_config_title())
+        .subtitle(lang.import_config_sub())
+        .build();
+    import_row.add_prefix(&gtk4::Image::from_icon_name("document-open-symbolic"));
+
+    let import_btn = gtk4::Button::builder()
+        .label(lang.import_btn())
+        .valign(gtk4::Align::Center)
+        .build();
+    import_row.add_suffix(&import_btn);
+    backup_group.add(&import_row);
+
+    {
+        let st = state.clone();
+        let win = window;
+        let rebuild_cb = on_rebuild_ui;
+        let toast_fn = on_toast;
+        import_btn.connect_clicked(move |_| {
+            let dialog = make_json_file_dialog(lang.dialog_import_title(), lang.json_filter_name());
+
+            let st_open = st.clone();
+            let rebuild_open = rebuild_cb.clone();
+            let toast_open = toast_fn.clone();
+            dialog.open(Some(&win), gio::Cancellable::NONE, move |res| {
+                if let Ok(file) = res {
+                    if let Some(path) = file.path() {
+                        match AppConfig::load_from(&path) {
+                            Ok(imported) => {
+                                if let Err(err) = imported.active_profile().validate() {
+                                    toast_open(format!("{} {err}", lang.toast_import_failed()));
+                                    return;
+                                }
+                                let new_theme = imported.app_settings.theme;
+                                let new_lang = Lang::resolve(imported.app_settings.language);
+                                apply_theme(new_theme);
+                                {
+                                    let mut s = st_open.borrow_mut();
+                                    s.config = imported;
+                                    let _ = s.config.save_default();
+                                    s.notify_mouse_changed();
+                                }
+                                rebuild_open(new_lang);
+                                toast_open(new_lang.toast_imported().to_string());
+                            }
+                            Err(err) => {
+                                toast_open(format!("{} {err}", lang.toast_import_failed()));
+                            }
+                        }
+                    }
+                }
+            });
+        });
+    }
+
+    page.add(&backup_group);
+
+    // =========================================================================
+    // Group 3: About & Adaptive Logo
     // =========================================================================
     let about_group = adw::PreferencesGroup::builder()
         .title(lang.about_group())

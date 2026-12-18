@@ -1,6 +1,6 @@
-//! Macros page: Create macros, toggle them on/off with a switch, and open a
-//! modal popup timeline editor with drag-and-drop block handles and a mandatory
-//! top Trigger Key block.
+//! Macros page: Create macros, toggle them on/off with a switch, right-click to
+//! duplicate, and open a modal popup timeline editor with drag-and-drop block
+//! handles and a mandatory top Trigger Key block.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -158,6 +158,51 @@ pub fn build(
                 row.add_suffix(&del_btn);
                 row.add_suffix(&chevron);
 
+                // Right-click context menu on the macro row: Duplicate / Delete
+                attach_row_context_menu(
+                    &row,
+                    lang,
+                    {
+                        let st_dup = st.clone();
+                        let on_ch = on_changed.clone();
+                        let slot_dup = slot_c.clone();
+                        Rc::new(move || {
+                            {
+                                let mut s = st_dup.borrow_mut();
+                                if s.config.duplicate_macro(idx, lang.copy_word()).is_some() {
+                                    s.notify_mouse_changed();
+                                }
+                            }
+                            on_ch();
+                            let slot_idle = slot_dup.clone();
+                            glib::idle_add_local_once(move || {
+                                if let Some(cb) = slot_idle.borrow().as_ref().cloned() {
+                                    cb();
+                                }
+                            });
+                        })
+                    },
+                    {
+                        let st_del = st.clone();
+                        let on_ch = on_changed.clone();
+                        let slot_del = slot_c.clone();
+                        Rc::new(move || {
+                            {
+                                let mut s = st_del.borrow_mut();
+                                s.config.delete_macro(idx);
+                                s.notify_mouse_changed();
+                            }
+                            on_ch();
+                            let slot_idle = slot_del.clone();
+                            glib::idle_add_local_once(move || {
+                                if let Some(cb) = slot_idle.borrow().as_ref().cloned() {
+                                    cb();
+                                }
+                            });
+                        })
+                    },
+                );
+
                 // Clicking the macro row opens the popup timeline editor dialog
                 {
                     let st_open = st.clone();
@@ -231,6 +276,77 @@ pub fn build(
     page
 }
 
+/// Attach a right-click (button 3) context menu with "Duplicate" and "Delete" to any widget.
+fn attach_row_context_menu(
+    widget: &impl IsA<gtk4::Widget>,
+    lang: Lang,
+    on_duplicate: Rc<dyn Fn()>,
+    on_delete: Rc<dyn Fn()>,
+) {
+    let popover = gtk4::Popover::builder()
+        .has_arrow(false)
+        .halign(gtk4::Align::Start)
+        .build();
+    popover.set_parent(widget);
+
+    let menu_box = gtk4::Box::builder()
+        .orientation(gtk4::Orientation::Vertical)
+        .spacing(2)
+        .margin_top(4)
+        .margin_bottom(4)
+        .margin_start(4)
+        .margin_end(4)
+        .build();
+
+    let dup_btn = make_add_menu_item("edit-copy-symbolic", lang.duplicate_action(), None);
+    let del_btn = make_add_menu_item("user-trash-symbolic", lang.delete_action(), None);
+    del_btn.add_css_class("destructive-action");
+
+    {
+        let pop_w = popover.downgrade();
+        dup_btn.connect_clicked(move |_| {
+            if let Some(p) = pop_w.upgrade() {
+                p.popdown();
+            }
+            on_duplicate();
+        });
+    }
+    {
+        let pop_w = popover.downgrade();
+        del_btn.connect_clicked(move |_| {
+            if let Some(p) = pop_w.upgrade() {
+                p.popdown();
+            }
+            on_delete();
+        });
+    }
+
+    menu_box.append(&dup_btn);
+    menu_box.append(&del_btn);
+    popover.set_child(Some(&menu_box));
+
+    // Ensure Popover is unparented cleanly before its parent widget is destroyed
+    {
+        let pop_destroy = popover.clone();
+        widget.connect_destroy(move |_| {
+            pop_destroy.unparent();
+        });
+    }
+
+    let right_click = gtk4::GestureClick::builder().button(3).build();
+    {
+        let pop_w = popover.downgrade();
+        right_click.connect_pressed(move |gesture, _, x, y| {
+            gesture.set_state(gtk4::EventSequenceState::Claimed);
+            if let Some(p) = pop_w.upgrade() {
+                p.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+                p.popup();
+            }
+        });
+    }
+    widget.add_controller(right_click);
+}
+
 /// Present the modal popup timeline editor (`adw::Dialog`) for `config.macros[macro_idx]`.
 fn open_macro_editor_dialog(
     parent: &impl IsA<gtk4::Widget>,
@@ -260,52 +376,12 @@ fn open_macro_editor_dialog(
     );
 
     // =========================================================================
-    // HeaderBar + "Add" Popover Menu with all 5 block types
+    // Clean HeaderBar
     // =========================================================================
     let header_bar = adw::HeaderBar::builder()
         .title_widget(&window_title)
         .show_end_title_buttons(true)
         .build();
-
-    let add_btn_content = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-    add_btn_content.append(&gtk4::Image::from_icon_name("list-add-symbolic"));
-    add_btn_content.append(&gtk4::Label::new(Some(lang.timeline_add_btn())));
-
-    let add_popover = gtk4::Popover::new();
-    let popover_box = gtk4::Box::builder()
-        .orientation(gtk4::Orientation::Vertical)
-        .spacing(4)
-        .margin_top(6)
-        .margin_bottom(6)
-        .margin_start(6)
-        .margin_end(6)
-        .build();
-
-    let btn_add_delay = make_add_menu_item("alarm-symbolic", lang.block_delay(), None);
-    let btn_add_trigger = make_add_menu_item(
-        "input-mouse-symbolic",
-        lang.block_trigger_key(),
-        Some(lang.trigger_pinned_badge()),
-    );
-    let btn_add_key = make_add_menu_item("input-keyboard-symbolic", lang.block_key_to_fire(), None);
-    let btn_add_loop_start =
-        make_add_menu_item("media-playlist-repeat-symbolic", lang.block_loop_start(), None);
-    let btn_add_loop_end =
-        make_add_menu_item("object-rotate-left-symbolic", lang.block_loop_end(), None);
-
-    popover_box.append(&btn_add_delay);
-    popover_box.append(&btn_add_trigger);
-    popover_box.append(&btn_add_key);
-    popover_box.append(&btn_add_loop_start);
-    popover_box.append(&btn_add_loop_end);
-    add_popover.set_child(Some(&popover_box));
-
-    let add_menu_btn = gtk4::MenuButton::builder()
-        .child(&add_btn_content)
-        .popover(&add_popover)
-        .css_classes(["suggested-action"])
-        .build();
-    header_bar.pack_end(&add_menu_btn);
 
     // =========================================================================
     // Scrollable Timeline Container
@@ -433,8 +509,49 @@ fn open_macro_editor_dialog(
         .build();
 
     // =========================================================================
-    // Bottom Action Bar (Clear Blocks / Done)
+    // Bottom Action Bar: [Add (left of Clear)] [Clear Blocks] ... [Done]
     // =========================================================================
+    let add_btn_content = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    add_btn_content.append(&gtk4::Image::from_icon_name("list-add-symbolic"));
+    add_btn_content.append(&gtk4::Label::new(Some(lang.timeline_add_btn())));
+
+    let add_popover = gtk4::Popover::builder()
+        .position(gtk4::PositionType::Top)
+        .build();
+    let popover_box = gtk4::Box::builder()
+        .orientation(gtk4::Orientation::Vertical)
+        .spacing(4)
+        .margin_top(6)
+        .margin_bottom(6)
+        .margin_start(6)
+        .margin_end(6)
+        .build();
+
+    let btn_add_delay = make_add_menu_item("alarm-symbolic", lang.block_delay(), None);
+    let btn_add_trigger = make_add_menu_item(
+        "input-mouse-symbolic",
+        lang.block_trigger_key(),
+        Some(lang.trigger_pinned_badge()),
+    );
+    let btn_add_key = make_add_menu_item("input-keyboard-symbolic", lang.block_key_to_fire(), None);
+    let btn_add_loop_start =
+        make_add_menu_item("media-playlist-repeat-symbolic", lang.block_loop_start(), None);
+    let btn_add_loop_end =
+        make_add_menu_item("object-rotate-left-symbolic", lang.block_loop_end(), None);
+
+    popover_box.append(&btn_add_delay);
+    popover_box.append(&btn_add_trigger);
+    popover_box.append(&btn_add_key);
+    popover_box.append(&btn_add_loop_start);
+    popover_box.append(&btn_add_loop_end);
+    add_popover.set_child(Some(&popover_box));
+
+    let add_menu_btn = gtk4::MenuButton::builder()
+        .child(&add_btn_content)
+        .popover(&add_popover)
+        .css_classes(["suggested-action"])
+        .build();
+
     let bottom_bar = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Horizontal)
         .spacing(8)
@@ -454,6 +571,7 @@ fn open_macro_editor_dialog(
         .css_classes(["suggested-action"])
         .build();
 
+    bottom_bar.append(&add_menu_btn);
     bottom_bar.append(&clear_btn);
     bottom_bar.append(&spacer);
     bottom_bar.append(&done_btn);
@@ -487,7 +605,7 @@ fn open_macro_editor_dialog(
     };
 
     // =========================================================================
-    // Render & Wire Reorderable Timeline Blocks (with Drag Handles)
+    // Render & Wire Reorderable Timeline Blocks (with Drag Handles + Right-click)
     // =========================================================================
     let refresh_tl_slot: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
 
@@ -535,6 +653,11 @@ fn open_macro_editor_dialog(
             }
 
             let key_names: Vec<&str> = HID_KEYS.iter().map(|k| k.name).collect();
+            let key_expr = gtk4::PropertyExpression::new(
+                gtk4::StringObject::static_type(),
+                gtk4::Expression::NONE,
+                "string",
+            );
             let key_action_labels: Vec<&str> = KeyFireAction::ALL
                 .iter()
                 .map(|&a| lang.key_fire_action_label(a))
@@ -552,22 +675,62 @@ fn open_macro_editor_dialog(
                     loop_depth = loop_depth.saturating_sub(1);
                 }
 
-                let kind_class = match block {
-                    MacroBlock::Delay { .. } => "macro-block-delay",
-                    MacroBlock::KeyFire { .. } => "macro-block-key",
-                    MacroBlock::LoopStart { .. } | MacroBlock::LoopEnd => "macro-block-loop",
-                };
-
                 let card = gtk4::Box::builder()
                     .orientation(gtk4::Orientation::Horizontal)
                     .spacing(10)
                     .margin_start((loop_depth.min(4) * 20) as i32)
-                    .css_classes(["card", "macro-block-card", kind_class])
+                    .css_classes(["card", "macro-block-card"])
                     .build();
 
-                if loop_depth > 0 {
-                    card.add_css_class("macro-loop-nested");
-                }
+                // Right-click context menu on timeline block: Duplicate / Delete
+                attach_row_context_menu(
+                    &card,
+                    lang,
+                    {
+                        let st_dup = st.clone();
+                        let slot_dup = slot_c.clone();
+                        Rc::new(move || {
+                            {
+                                let mut s = st_dup.borrow_mut();
+                                if let Some(m) = s.config.macros.get_mut(macro_idx) {
+                                    if let Some(cloned) = m.timeline.get(idx).cloned() {
+                                        m.timeline.insert(idx + 1, cloned);
+                                        m.compile_timeline();
+                                        s.notify_mouse_changed();
+                                    }
+                                }
+                            }
+                            let slot_idle = slot_dup.clone();
+                            glib::idle_add_local_once(move || {
+                                if let Some(cb) = slot_idle.borrow().as_ref().cloned() {
+                                    cb();
+                                }
+                            });
+                        })
+                    },
+                    {
+                        let st_rm = st.clone();
+                        let slot_rm = slot_c.clone();
+                        Rc::new(move || {
+                            {
+                                let mut s = st_rm.borrow_mut();
+                                if let Some(m) = s.config.macros.get_mut(macro_idx) {
+                                    if idx < m.timeline.len() {
+                                        m.timeline.remove(idx);
+                                        m.compile_timeline();
+                                        s.notify_mouse_changed();
+                                    }
+                                }
+                            }
+                            let slot_idle = slot_rm.clone();
+                            glib::idle_add_local_once(move || {
+                                if let Some(cb) = slot_idle.borrow().as_ref().cloned() {
+                                    cb();
+                                }
+                            });
+                        })
+                    },
+                );
 
                 // --- Left Drag Handle ("Alça") ---
                 let handle = gtk4::Box::builder()
@@ -710,7 +873,7 @@ fn open_macro_editor_dialog(
                 }
                 card.add_controller(drop_target);
 
-                // --- Block-specific Icon & Inline Controls ---
+                // --- Block-specific Colored Icon & Inline Controls ---
                 match *block {
                     MacroBlock::Delay { ms } => {
                         let icon = gtk4::Image::builder()
@@ -782,8 +945,10 @@ fn open_macro_editor_dialog(
                             .unwrap_or(0) as u32;
                         let key_dd = gtk4::DropDown::builder()
                             .model(&gtk4::StringList::new(&key_names))
+                            .expression(&key_expr)
                             .selected(key_pos)
                             .enable_search(true)
+                            .search_match_mode(gtk4::StringFilterMatchMode::Substring)
                             .valign(gtk4::Align::Center)
                             .build();
 
@@ -1097,7 +1262,7 @@ fn open_macro_editor_dialog(
     dialog.present(Some(parent));
 }
 
-/// Build a single row button for the "Add" timeline popover menu.
+/// Build a single row button for popover menus.
 fn make_add_menu_item(icon_name: &str, label: &str, badge: Option<&str>) -> gtk4::Button {
     let row = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Horizontal)

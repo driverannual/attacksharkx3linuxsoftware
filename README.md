@@ -10,7 +10,7 @@ A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration a
 
 ### Desktop App (`attack-shark-x3-gui`)
 - **System Tray Persistence:** Minimizes to the Linux system tray (`StatusNotifierItem` / AppIndicator) with a **live battery hover tooltip** (e.g. `Battery - 70%`) that updates automatically as battery status arrives. Can be enabled/disabled anytime in **Settings**.
-- **Smart Apply (No Unnecessary Hardware Writes):** The **Apply** button only activates when actual mouse hardware settings have changed — changing app preferences like theme or tray persistence never overwrites your mouse flash memory.
+- **Floating Unsaved-Changes Island (Smart Apply & Cancel):** Only appears at the bottom of the window when actual mouse hardware settings have changed, letting you **Apply** or **Cancel** changes with one click — changing app preferences like theme, language, or tray persistence never overwrites your mouse flash memory.
 - **Performance:**
   - Up to **8 DPI stages** (`50–26,000 DPI` in `50 DPI` increments) + active stage selector
   - **Polling Rate:** `125 Hz`, `250 Hz`, `500 Hz`, `1000 Hz`
@@ -18,8 +18,8 @@ A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration a
   - **Key Debounce:** `4–50 ms` (`2 ms` increments)
 - **Buttons:** Remap physical buttons & scroll wheel to mouse actions, DPI controls, media keys, or hardware macros
 - **Macros:** Dedicated **Macro Library & Visual Timeline Popup** tab right next to Buttons:
-  - Per-macro **On/Off switch** to enable or disable hardware binding
-  - Clicking any macro opens a modal **Timeline Editor popup** with a mandatory top **Trigger Key** block, drag-and-drop **reorder handles**, and **Delay**, **Key to Fire** (`Tap` / `Press` / `Release`), **Loop Start** (`Fixed Nx` / `While Held` / `Toggle`), and **Loop End** blocks compiled to `Report 0x09` (up to 46 hardware steps)
+  - Per-macro **On/Off switch** to enable or disable hardware binding, plus **right-click to Duplicate** macros or timeline blocks
+  - Clicking any macro opens a modal **Timeline Editor popup** with a mandatory top **Trigger Key** block, drag-and-drop **reorder handles**, searchable key picker, and **Delay**, **Key to Fire** (`Tap` / `Press` / `Release`), **Loop Start** (`Fixed Nx` / `While Held` / `Toggle`), and **Loop End** blocks compiled to `Report 0x09` (up to 46 hardware steps)
 - **Power:**
   - Live connection status (Wired / 2.4 GHz / Sleeping) and battery level gauge (`10%–100%`)
   - **Sleep Timer** (`0.5–30.0 min`) and **Deep Sleep Timer** (`1–60 min`)
@@ -27,6 +27,7 @@ A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration a
   - Toggle **Persist in System Tray** on close
   - **Theme Selector:** `Follow System`, `Light`, or `Dark` with theme-adaptive app logo & window icon
   - **Multi-language UI (i18n):** Instant live switching between **English**, **Português**, **Español**, **Français**, or **Follow System** (covers both the app and the system tray)
+  - **Backup & Restore:** Export all profiles, macros, and settings to a human-readable JSON file or import a saved JSON backup
   - Local JSON persistence at `~/.config/attack-shark-x3/config.json`
 
 *(Note: RGB/LED controls are intentionally omitted because the Attack Shark X3 hardware does not have RGB LEDs.)*

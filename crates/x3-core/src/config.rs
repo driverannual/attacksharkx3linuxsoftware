@@ -291,6 +291,24 @@ impl AppConfig {
             self.unbind_macro_name(&removed.name);
         }
     }
+
+    /// Duplicate a macro with a unique name right after `idx` (starts disabled so it
+    /// does not overwrite the original macro's active trigger button binding).
+    pub fn duplicate_macro(&mut self, idx: usize, copy_word: &str) -> Option<usize> {
+        let orig = self.macros.get(idx)?.clone();
+        let mut candidate = format!("{} ({copy_word})", orig.name);
+        let mut n = 2usize;
+        while self.macros.iter().any(|m| m.name == candidate) {
+            candidate = format!("{} ({copy_word} {n})", orig.name);
+            n += 1;
+        }
+        let mut copy = orig;
+        copy.name = candidate;
+        copy.enabled = false;
+        let insert_idx = idx + 1;
+        self.macros.insert(insert_idx, copy);
+        Some(insert_idx)
+    }
 }
 
 #[cfg(test)]
@@ -343,5 +361,15 @@ mod tests {
             cfg.active_profile().button(PhysicalButton::SideBackward),
             &ButtonAction::Backward
         );
+
+        // Duplicate M1 -> creates disabled copy right after index 0
+        cfg.set_macro_enabled(0, true);
+        let dup_idx = cfg.duplicate_macro(0, "Copy").unwrap();
+        assert_eq!(dup_idx, 1);
+        assert_eq!(cfg.macros[1].name, "M1 (Copy)");
+        assert!(!cfg.macros[1].enabled);
+        // Second duplicate gets numbered name
+        let dup2_idx = cfg.duplicate_macro(0, "Copy").unwrap();
+        assert_eq!(cfg.macros[dup2_idx].name, "M1 (Copy 2)");
     }
 }

@@ -40,7 +40,6 @@ fn register_local_icon_theme() {
 const APP_CSS: &str = r#"
 .macro-trigger-card {
     padding: 12px 14px;
-    border-left: 4px solid @accent_bg_color;
     transition: background-color 220ms ease;
 }
 
@@ -51,18 +50,6 @@ const APP_CSS: &str = r#"
 .macro-block-card {
     padding: 10px 12px;
     transition: opacity 150ms ease, box-shadow 120ms ease;
-}
-
-.macro-block-delay {
-    border-left: 4px solid @warning_color;
-}
-
-.macro-block-key {
-    border-left: 4px solid @accent_bg_color;
-}
-
-.macro-block-loop {
-    border-left: 4px solid @success_color;
 }
 
 .macro-drag-handle {
@@ -89,6 +76,15 @@ const APP_CSS: &str = r#"
     padding: 8px 12px;
     border-radius: 8px;
     background-color: alpha(@warning_color, 0.14);
+}
+
+.unsaved-island {
+    padding: 10px 14px 10px 18px;
+    border-radius: 16px;
+    background-color: @popover_bg_color;
+    color: @popover_fg_color;
+    border: 1px solid alpha(@window_fg_color, 0.14);
+    box-shadow: 0 6px 24px alpha(black, 0.35);
 }
 "#;
 

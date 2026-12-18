@@ -82,6 +82,13 @@ impl AppState {
         self.notify_mouse_changed();
     }
 
+    /// Discard unsaved mouse hardware changes and revert to the last applied baseline.
+    pub fn discard_mouse_changes(&mut self) {
+        *self.config.active_profile_mut() = self.last_applied_profile.clone();
+        self.config.macros = self.last_applied_macros.clone();
+        self.notify_mouse_changed();
+    }
+
     /// Attempt to (re)connect to a Wired or 2.4 GHz Attack Shark X3 mouse.
     pub fn reconnect(&mut self) -> Result<ConnectionMode, String> {
         let dev = X3Device::open().map_err(|e| e.to_string())?;

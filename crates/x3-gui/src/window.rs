@@ -1,6 +1,7 @@
 //! Main `adw::ApplicationWindow` hosting the 5-tab ViewStack (`Performance`,
 //! `Buttons`, `Macros`, `Power`, `Settings`), live status header/banner,
-//! system tray with live battery tooltip, smart Apply, and instant i18n switching.
+//! floating bottom unsaved-changes Apply/Cancel island, system tray with live
+//! battery tooltip, and instant i18n switching.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -32,12 +33,15 @@ fn sync_window_icon(window: &adw::ApplicationWindow, is_dark: bool) {
 }
 
 /// Remove all existing pages from an `adw::ViewStack` and rebuild all 5 tabs in `lang`.
+#[allow(clippy::too_many_arguments)]
 fn populate_stack(
     stack: &adw::ViewStack,
+    window: &adw::ApplicationWindow,
     state: &SharedState,
     lang: Lang,
     select_tab: &str,
-    on_language_changed: Rc<dyn Fn(Lang)>,
+    on_rebuild_ui: Rc<dyn Fn(Lang)>,
+    on_toast: Rc<dyn Fn(String)>,
 ) -> PowerPageHandles {
     for name in ["performance", "buttons", "macros", "power", "settings"] {
         if let Some(child) = stack.child_by_name(name) {
@@ -81,7 +85,13 @@ fn populate_stack(
         "battery-full-symbolic",
     );
 
-    let settings_page = settings::build(state.clone(), lang, on_language_changed);
+    let settings_page = settings::build(
+        state.clone(),
+        lang,
+        window.clone(),
+        on_rebuild_ui,
+        on_toast,
+    );
     stack.add_titled_with_icon(
         &settings_page,
         Some("settings"),
@@ -106,7 +116,7 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
     let stack = adw::ViewStack::new();
 
     // =========================================================================
-    // HeaderBar + ViewSwitcher + Action Buttons
+    // HeaderBar + ViewSwitcher + Reset Button (Apply lives in the bottom island)
     // =========================================================================
     let view_switcher = adw::ViewSwitcher::builder()
         .stack(&stack)
@@ -124,19 +134,10 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         .build();
     header_bar.pack_start(&status_label);
 
-    let apply_btn = gtk4::Button::builder()
-        .label(initial_lang.apply())
-        .sensitive(false)
-        .css_classes(["suggested-action"])
-        .tooltip_text(initial_lang.apply_tooltip())
-        .build();
-
     let reset_btn = gtk4::Button::builder()
         .icon_name("edit-undo-symbolic")
         .tooltip_text(initial_lang.reset_tooltip())
         .build();
-
-    header_bar.pack_end(&apply_btn);
     header_bar.pack_end(&reset_btn);
 
     // =========================================================================
@@ -153,9 +154,64 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
     content_box.append(&banner);
     content_box.append(&stack);
 
+    // =========================================================================
+    // Floating Bottom Unsaved-Changes Island (Cancel / Apply)
+    // =========================================================================
+    let island_box = gtk4::Box::builder()
+        .orientation(gtk4::Orientation::Horizontal)
+        .spacing(12)
+        .css_classes(["unsaved-island"])
+        .build();
+
+    let island_icon = gtk4::Image::builder()
+        .icon_name("dialog-information-symbolic")
+        .valign(gtk4::Align::Center)
+        .css_classes(["accent"])
+        .build();
+
+    let unsaved_label = gtk4::Label::builder()
+        .label(initial_lang.unsaved_prompt())
+        .valign(gtk4::Align::Center)
+        .css_classes(["heading"])
+        .build();
+
+    let cancel_btn = gtk4::Button::builder()
+        .label(initial_lang.cancel_changes())
+        .valign(gtk4::Align::Center)
+        .css_classes(["flat"])
+        .build();
+
+    let apply_btn = gtk4::Button::builder()
+        .label(initial_lang.apply())
+        .valign(gtk4::Align::Center)
+        .css_classes(["suggested-action"])
+        .tooltip_text(initial_lang.apply_tooltip())
+        .build();
+
+    island_box.append(&island_icon);
+    island_box.append(&unsaved_label);
+    island_box.append(&cancel_btn);
+    island_box.append(&apply_btn);
+
+    let island_revealer = gtk4::Revealer::builder()
+        .child(&island_box)
+        .halign(gtk4::Align::Center)
+        .valign(gtk4::Align::End)
+        .margin_bottom(18)
+        .transition_type(gtk4::RevealerTransitionType::SlideUp)
+        .transition_duration(220)
+        .reveal_child(false)
+        .can_target(false)
+        .build();
+
+    let overlay = gtk4::Overlay::new();
+    overlay.set_child(Some(&content_box));
+    overlay.add_overlay(&island_revealer);
+    overlay.set_measure_overlay(&island_revealer, false);
+
     let toolbar_view = adw::ToolbarView::new();
     toolbar_view.add_top_bar(&header_bar);
-    toolbar_view.set_content(Some(&content_box));
+    toolbar_view.set_content(Some(&overlay));
 
     let toast_overlay = adw::ToastOverlay::new();
     toast_overlay.set_child(Some(&toolbar_view));
@@ -168,11 +224,16 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         .content(&toast_overlay)
         .build();
 
-    // Wire smart Apply sensitivity: enabled ONLY when mouse hardware settings change
+    // Wire floating island visibility: shown ONLY when mouse hardware settings change
     {
+        let rev_c = island_revealer.clone();
         let apply_c = apply_btn.clone();
+        let cancel_c = cancel_btn.clone();
         state.borrow_mut().set_dirty_callback(Rc::new(move |has_changes| {
+            rev_c.set_reveal_child(has_changes);
+            rev_c.set_can_target(has_changes);
             apply_c.set_sensitive(has_changes);
+            cancel_c.set_sensitive(has_changes);
         }));
     }
 
@@ -203,24 +264,37 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
     }
 
     // =========================================================================
-    // Build 5 Tabs + Live Language Switcher
+    // Build 5 Tabs + Live Language / Import / Discard UI Rebuild
     // =========================================================================
+    let on_toast: Rc<dyn Fn(String)> = {
+        let toast_c = toast_overlay.clone();
+        Rc::new(move |msg: String| {
+            toast_c.add_toast(adw::Toast::new(&msg));
+        })
+    };
+
     let power_handles_cell: Rc<RefCell<Option<PowerPageHandles>>> = Rc::new(RefCell::new(None));
     let rebuild_slot: Rc<RefCell<Option<Rc<dyn Fn(Lang)>>>> = Rc::new(RefCell::new(None));
 
     let rebuild_fn: Rc<dyn Fn(Lang)> = {
         let stack_c = stack.clone();
+        let win_c = window.clone();
         let st_c = state.clone();
         let lang_cell = current_lang.clone();
+        let unsaved_c = unsaved_label.clone();
+        let cancel_c = cancel_btn.clone();
         let apply_c = apply_btn.clone();
         let reset_c = reset_btn.clone();
         let banner_c = banner.clone();
         let tray_c = tray.clone();
         let power_cell = power_handles_cell.clone();
         let slot_c = rebuild_slot.clone();
+        let toast_fn = on_toast.clone();
 
         Rc::new(move |new_lang: Lang| {
             lang_cell.set(new_lang);
+            unsaved_c.set_label(new_lang.unsaved_prompt());
+            cancel_c.set_label(new_lang.cancel_changes());
             apply_c.set_label(new_lang.apply());
             apply_c.set_tooltip_text(Some(new_lang.apply_tooltip()));
             reset_c.set_tooltip_text(Some(new_lang.reset_tooltip()));
@@ -236,7 +310,15 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
                 .map(|g| g.to_string())
                 .unwrap_or_else(|| "settings".to_string());
 
-            let handles = populate_stack(&stack_c, &st_c, new_lang, &active_tab, self_cb);
+            let handles = populate_stack(
+                &stack_c,
+                &win_c,
+                &st_c,
+                new_lang,
+                &active_tab,
+                self_cb,
+                toast_fn.clone(),
+            );
             let snap = st_c.borrow().snapshot();
             handles.update_telemetry(&snap, new_lang);
             tray_c.borrow_mut().update_telemetry(&snap, new_lang);
@@ -245,7 +327,15 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
     };
     *rebuild_slot.borrow_mut() = Some(rebuild_fn.clone());
 
-    let initial_power = populate_stack(&stack, &state, initial_lang, "performance", rebuild_fn);
+    let initial_power = populate_stack(
+        &stack,
+        &window,
+        &state,
+        initial_lang,
+        "performance",
+        rebuild_fn,
+        on_toast,
+    );
     *power_handles_cell.borrow_mut() = Some(initial_power);
 
     // =========================================================================
@@ -331,12 +421,31 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
     }
 
     // =========================================================================
-    // Non-Blocking Smart Apply Action
+    // Discard / Cancel Unsaved Mouse Changes Action
+    // =========================================================================
+    {
+        let st = state.clone();
+        let toast = toast_overlay.clone();
+        let lang_cell = current_lang.clone();
+        let slot_c = rebuild_slot.clone();
+        cancel_btn.connect_clicked(move |_| {
+            let lang = lang_cell.get();
+            st.borrow_mut().discard_mouse_changes();
+            if let Some(cb) = slot_c.borrow().as_ref().cloned() {
+                cb(lang);
+            }
+            toast.add_toast(adw::Toast::new(lang.toast_discarded()));
+        });
+    }
+
+    // =========================================================================
+    // Non-Blocking Smart Apply Action (inside Floating Island)
     // =========================================================================
     {
         let st = state.clone();
         let toast = toast_overlay.clone();
         let apply_c = apply_btn.clone();
+        let cancel_c = cancel_btn.clone();
         let lang_cell = current_lang.clone();
         apply_btn.connect_clicked(move |_| {
             let lang = lang_cell.get();
@@ -360,6 +469,7 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
             }
 
             apply_c.set_sensitive(false);
+            cancel_c.set_sensitive(false);
             apply_c.set_label(lang.applying());
 
             let (tx, rx) = mpsc::channel::<Result<String, String>>();
@@ -467,7 +577,9 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
             } else {
                 banner_c.set_revealed(false);
                 let label = match snap.mode {
-                    Some(ConnectionMode::Wired) => lang.mode_label(ConnectionMode::Wired).to_string(),
+                    Some(ConnectionMode::Wired) => {
+                        lang.mode_label(ConnectionMode::Wired).to_string()
+                    }
                     Some(ConnectionMode::Wireless24G) => match snap.battery_percent {
                         Some(pct) => format!("{} - {pct}%", lang.battery_word()),
                         None => "2.4 GHz".to_string(),

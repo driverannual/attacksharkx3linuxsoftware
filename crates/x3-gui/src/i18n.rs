@@ -82,6 +82,25 @@ impl Lang {
     pub fn applying(self) -> &'static str {
         self.pick("Applying...", "Aplicando...", "Aplicando...", "Application...")
     }
+    pub fn cancel_changes(self) -> &'static str {
+        self.pick("Cancel", "Cancelar", "Cancelar", "Annuler")
+    }
+    pub fn unsaved_prompt(self) -> &'static str {
+        self.pick(
+            "You have unsaved changes. Apply?",
+            "Você tem opções não salvas. Aplicar?",
+            "Tienes cambios sin guardar. ¿Aplicar?",
+            "Vous avez des modifications non enregistrées. Appliquer ?",
+        )
+    }
+    pub fn toast_discarded(self) -> &'static str {
+        self.pick(
+            "Unsaved changes discarded",
+            "Alterações descartadas",
+            "Cambios descartados",
+            "Modifications annulées",
+        )
+    }
     pub fn apply_tooltip(self) -> &'static str {
         self.pick(
             "Write modified mouse settings to the Attack Shark X3",
@@ -427,6 +446,15 @@ impl Lang {
     pub fn delete_macro_tooltip(self) -> &'static str {
         self.pick("Delete macro", "Excluir macro", "Eliminar macro", "Supprimer la macro")
     }
+    pub fn duplicate_action(self) -> &'static str {
+        self.pick("Duplicate", "Duplicar", "Duplicar", "Dupliquer")
+    }
+    pub fn copy_word(self) -> &'static str {
+        self.pick("Copy", "Cópia", "Copia", "Copie")
+    }
+    pub fn delete_action(self) -> &'static str {
+        self.pick("Delete", "Excluir", "Eliminar", "Supprimer")
+    }
     pub fn toggle_macro_tooltip(self) -> &'static str {
         self.pick(
             "Enable or disable this macro on the mouse",
@@ -528,10 +556,10 @@ impl Lang {
     }
     pub fn timeline_empty_sub(self) -> &'static str {
         self.pick(
-            "Click 'Add' above to insert Delay, Key to Fire, Loop Start, or Loop End blocks",
-            "Clique em 'Adicionar' acima para inserir Atraso, Tecla a ser disparada ou Loop",
-            "Haz clic en 'Añadir' arriba para insertar Retardo, Tecla o Bucle",
-            "Cliquez sur 'Ajouter' ci-dessus pour insérer Délai, Touche ou Boucle",
+            "Click 'Add' below to insert Delay, Key to Fire, Loop Start, or Loop End blocks",
+            "Clique em 'Adicionar' abaixo para inserir Atraso, Tecla a ser disparada ou Loop",
+            "Haz clic en 'Añadir' abajo para insertar Retardo, Tecla o Bucle",
+            "Cliquez sur 'Ajouter' ci-dessous pour insérer Délai, Touche ou Boucle",
         )
     }
     pub fn warn_unmatched_loop(self) -> &'static str {
@@ -696,6 +724,76 @@ impl Lang {
             "Idioma de la interfaz de la aplicación",
             "Langue d'affichage de l'interface",
         )
+    }
+    pub fn backup_group(self) -> &'static str {
+        self.pick("Backup & Restore", "Backup e Restauração", "Copia de seguridad", "Sauvegarde et restauration")
+    }
+    pub fn backup_desc(self) -> &'static str {
+        self.pick(
+            "Export all profiles, macros, and settings to a readable JSON file or import a saved backup",
+            "Exporte perfis, macros e opções em um arquivo JSON legível ou importe um backup salvo",
+            "Exporta perfiles, macros y ajustes a un archivo JSON legible o importa una copia guardada",
+            "Exportez vos profils, macros et paramètres en JSON lisible ou importez une sauvegarde",
+        )
+    }
+    pub fn export_config_title(self) -> &'static str {
+        self.pick("Export Configuration", "Exportar Configurações", "Exportar configuración", "Exporter la configuration")
+    }
+    pub fn export_config_sub(self) -> &'static str {
+        self.pick(
+            "Save a human-readable JSON backup file",
+            "Salvar um arquivo JSON legível para backup",
+            "Guardar un archivo JSON legible de respaldo",
+            "Enregistrer un fichier JSON lisible de sauvegarde",
+        )
+    }
+    pub fn export_btn(self) -> &'static str {
+        self.pick("Export JSON", "Exportar JSON", "Exportar JSON", "Exporter JSON")
+    }
+    pub fn import_config_title(self) -> &'static str {
+        self.pick("Import Configuration", "Importar Configurações", "Importar configuración", "Importer la configuration")
+    }
+    pub fn import_config_sub(self) -> &'static str {
+        self.pick(
+            "Load profiles, macros, and settings from a JSON backup file",
+            "Carregar perfis, macros e opções de um arquivo JSON de backup",
+            "Cargar perfiles, macros y ajustes desde un archivo JSON",
+            "Charger les profils, macros et paramètres depuis un fichier JSON",
+        )
+    }
+    pub fn import_btn(self) -> &'static str {
+        self.pick("Import JSON", "Importar JSON", "Importar JSON", "Importer JSON")
+    }
+    pub fn dialog_export_title(self) -> &'static str {
+        self.pick("Export Configuration Backup", "Exportar Backup de Configurações", "Exportar copia de seguridad", "Exporter la sauvegarde")
+    }
+    pub fn dialog_import_title(self) -> &'static str {
+        self.pick("Import Configuration Backup", "Importar Backup de Configurações", "Importar copia de seguridad", "Importer la sauvegarde")
+    }
+    pub fn json_filter_name(self) -> &'static str {
+        self.pick("JSON files (*.json)", "Arquivos JSON (*.json)", "Archivos JSON (*.json)", "Fichiers JSON (*.json)")
+    }
+    pub fn toast_exported(self) -> &'static str {
+        self.pick(
+            "Configuration exported successfully",
+            "Configurações exportadas com sucesso",
+            "Configuración exportada con éxito",
+            "Configuration exportée avec succès",
+        )
+    }
+    pub fn toast_imported(self) -> &'static str {
+        self.pick(
+            "Configuration imported — click Apply to sync to mouse",
+            "Configurações importadas — clique em Aplicar para gravar no mouse",
+            "Configuración importada — haz clic en Aplicar para sincronizar",
+            "Configuration importée — cliquez sur Appliquer pour synchroniser",
+        )
+    }
+    pub fn toast_export_failed(self) -> &'static str {
+        self.pick("Failed to export JSON:", "Falha ao exportar JSON:", "Error al exportar JSON:", "Échec de l'export JSON :")
+    }
+    pub fn toast_import_failed(self) -> &'static str {
+        self.pick("Invalid or unreadable JSON file:", "Arquivo JSON inválido ou ilegível:", "Archivo JSON no válido o ilegible:", "Fichier JSON invalide ou illisible :")
     }
     pub fn about_group(self) -> &'static str {
         self.pick("About", "Sobre", "Acerca de", "À propos")
