@@ -62,7 +62,7 @@ impl Lang {
         self.pick("Buttons", "Botões", "Botones", "Boutons")
     }
     pub fn tab_macros(self) -> &'static str {
-        self.pick("Macros", "Macros", "Macros", "Macros")
+        self.pick("Macros & Profiles", "Macros e Perfis", "Macros y Perfiles", "Macros et Profils")
     }
     pub fn tab_power(self) -> &'static str {
         self.pick("Power", "Energia", "Energía", "Alimentation")
@@ -197,6 +197,55 @@ impl Lang {
     }
     pub fn tray_quit(self) -> &'static str {
         self.pick("Quit", "Sair", "Salir", "Quitter")
+    }
+    pub fn tray_profiles_menu(self) -> &'static str {
+        self.pick("Profiles", "Perfis", "Perfiles", "Profils")
+    }
+    pub fn profiles_group(self) -> &'static str {
+        self.pick("Profiles", "Perfis", "Perfiles", "Profils")
+    }
+    pub fn profiles_desc(self) -> &'static str {
+        self.pick(
+            "Save custom setups and switch from the tray",
+            "Salve ajustes próprios e troque pela bandeja",
+            "Guarda ajustes propios y cambia en la bandeja",
+            "Créez vos réglages et changez dans la barre",
+        )
+    }
+    pub fn new_profile_name(self) -> &'static str {
+        self.pick("New Profile Name", "Nome do Novo Perfil", "Nombre del nuevo perfil", "Nom du nouveau profil")
+    }
+    pub fn create_profile_btn(self) -> &'static str {
+        self.pick("Create Profile", "Criar Perfil", "Crear perfil", "Créer profil")
+    }
+    pub fn profile_active_badge(self) -> &'static str {
+        self.pick("Active", "Ativo", "Activo", "Actif")
+    }
+    pub fn rename_action(self) -> &'static str {
+        self.pick("Rename", "Renomear", "Renombrar", "Renommer")
+    }
+    pub fn rename_profile_title(self) -> &'static str {
+        self.pick("Rename Profile", "Renomear Perfil", "Renombrar perfil", "Renommer le profil")
+    }
+    pub fn rename_profile_field(self) -> &'static str {
+        self.pick("Profile Name", "Nome do Perfil", "Nombre del perfil", "Nom du profil")
+    }
+    pub fn save_btn(self) -> &'static str {
+        self.pick("Save", "Salvar", "Guardar", "Enregistrer")
+    }
+    pub fn delete_profile_tooltip(self) -> &'static str {
+        self.pick("Delete profile", "Excluir perfil", "Eliminar perfil", "Supprimer le profil")
+    }
+    pub fn toast_profile_switched(self) -> &'static str {
+        self.pick("Active profile:", "Perfil ativo:", "Perfil activo:", "Profil actif :")
+    }
+    pub fn toast_profile_exists(self) -> &'static str {
+        self.pick(
+            "A profile with that name already exists",
+            "Já existe um perfil com esse nome",
+            "Ya existe un perfil con ese nombre",
+            "Un profil porte déjà ce nom",
+        )
     }
     pub fn toast_no_changes(self) -> &'static str {
         self.pick(

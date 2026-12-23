@@ -234,9 +234,11 @@ pub fn build(
                     if let Some(path) = file.path() {
                         match AppConfig::load_from(&path) {
                             Ok(imported) => {
-                                if let Err(err) = imported.active_profile().validate() {
-                                    toast_open(format!("{} {err}", lang.toast_import_failed()));
-                                    return;
+                                for profile in &imported.profiles {
+                                    if let Err(err) = profile.validate() {
+                                        toast_open(format!("{} {err}", lang.toast_import_failed()));
+                                        return;
+                                    }
                                 }
                                 let new_theme = imported.app_settings.theme;
                                 let new_lang = Lang::resolve(imported.app_settings.language);

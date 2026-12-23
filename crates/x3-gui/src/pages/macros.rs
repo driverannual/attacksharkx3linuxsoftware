@@ -15,11 +15,298 @@ pub fn build(
     state: SharedState,
     lang: Lang,
     on_macros_changed: Rc<dyn Fn()>,
+    on_profiles_changed: Rc<dyn Fn()>,
+    on_profile_switched: Rc<dyn Fn()>,
+    on_toast: Rc<dyn Fn(String)>,
 ) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::builder()
         .title(lang.tab_macros())
         .icon_name("input-keyboard-symbolic")
         .build();
+
+    let profiles_group = adw::PreferencesGroup::builder()
+        .title(lang.profiles_group())
+        .description(lang.profiles_desc())
+        .build();
+
+    let profile_entry = adw::EntryRow::builder()
+        .title(lang.new_profile_name())
+        .build();
+
+    let create_profile_btn = gtk4::Button::builder()
+        .label(lang.create_profile_btn())
+        .valign(gtk4::Align::Center)
+        .css_classes(["suggested-action"])
+        .build();
+    profile_entry.add_suffix(&create_profile_btn);
+    profiles_group.add(&profile_entry);
+
+    let profile_list_box = gtk4::ListBox::builder()
+        .selection_mode(gtk4::SelectionMode::None)
+        .margin_top(12)
+        .css_classes(["boxed-list"])
+        .build();
+    profiles_group.add(&profile_list_box);
+    page.add(&profiles_group);
+
+    let refresh_profiles_slot: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
+
+    let refresh_profiles: Rc<dyn Fn()> = {
+        let st = state.clone();
+        let list_box = profile_list_box.clone();
+        let page_weak = page.downgrade();
+        let on_prof_ch = on_profiles_changed.clone();
+        let on_prof_sw = on_profile_switched.clone();
+        let toast_fn = on_toast.clone();
+        let slot_c = refresh_profiles_slot.clone();
+
+        Rc::new(move || {
+            while let Some(child) = list_box.first_child() {
+                list_box.remove(&child);
+            }
+
+            let (profiles, active_idx) = {
+                let s = st.borrow();
+                (s.config.profiles.clone(), s.config.active_profile_index)
+            };
+            let can_delete = profiles.len() > 1;
+
+            for (idx, prof) in profiles.iter().enumerate() {
+                let is_active = idx == active_idx;
+                let active_dpi = prof
+                    .dpi_stages
+                    .get(prof.active_dpi_index)
+                    .map(|d| d.dpi)
+                    .unwrap_or(800);
+                let subtitle = if is_active {
+                    format!(
+                        "{} · {} DPI · {} Hz",
+                        lang.profile_active_badge(),
+                        active_dpi,
+                        prof.polling_rate.hz()
+                    )
+                } else {
+                    format!("{} DPI · {} Hz", active_dpi, prof.polling_rate.hz())
+                };
+
+                let row = adw::ActionRow::builder()
+                    .title(&prof.name)
+                    .subtitle(&subtitle)
+                    .activatable(true)
+                    .build();
+
+                let status_icon = if is_active {
+                    gtk4::Image::builder()
+                        .icon_name("emblem-ok-symbolic")
+                        .css_classes(["accent"])
+                        .valign(gtk4::Align::Center)
+                        .build()
+                } else {
+                    gtk4::Image::builder()
+                        .icon_name("radio-symbolic")
+                        .css_classes(["dim-label"])
+                        .valign(gtk4::Align::Center)
+                        .build()
+                };
+                row.add_prefix(&status_icon);
+
+                let open_rename: Rc<dyn Fn()> = {
+                    let st_ren = st.clone();
+                    let pw = page_weak.clone();
+                    let on_ch = on_prof_ch.clone();
+                    let toast_r = toast_fn.clone();
+                    let slot_r = slot_c.clone();
+                    let current_name = prof.name.clone();
+                    Rc::new(move || {
+                        if let Some(parent) = pw.upgrade() {
+                            let refresh_after: Rc<dyn Fn()> = {
+                                let slot_i = slot_r.clone();
+                                let on_ch_i = on_ch.clone();
+                                Rc::new(move || {
+                                    on_ch_i();
+                                    let slot_idle = slot_i.clone();
+                                    glib::idle_add_local_once(move || {
+                                        if let Some(cb) = slot_idle.borrow().as_ref().cloned() {
+                                            cb();
+                                        }
+                                    });
+                                })
+                            };
+                            open_rename_profile_dialog(
+                                &parent,
+                                st_ren.clone(),
+                                idx,
+                                &current_name,
+                                lang,
+                                refresh_after,
+                                toast_r.clone(),
+                            );
+                        }
+                    })
+                };
+
+                let rename_btn = gtk4::Button::builder()
+                    .icon_name("document-edit-symbolic")
+                    .valign(gtk4::Align::Center)
+                    .css_classes(["flat"])
+                    .tooltip_text(lang.rename_action())
+                    .build();
+                {
+                    let ren = open_rename.clone();
+                    rename_btn.connect_clicked(move |_| ren());
+                }
+
+                let do_delete: Rc<dyn Fn()> = {
+                    let st_del = st.clone();
+                    let on_ch = on_prof_ch.clone();
+                    let on_sw = on_prof_sw.clone();
+                    let slot_del = slot_c.clone();
+                    Rc::new(move || {
+                        let (deleted, was_active) = {
+                            let mut s = st_del.borrow_mut();
+                            let was_act = s.config.active_profile_index == idx;
+                            let ok = s.config.delete_profile(idx);
+                            if ok {
+                                let _ = s.config.save_default();
+                                if was_act {
+                                    s.notify_mouse_changed();
+                                }
+                            }
+                            (ok, was_act)
+                        };
+                        if !deleted {
+                            return;
+                        }
+                        if was_active {
+                            on_sw();
+                        } else {
+                            on_ch();
+                            let slot_idle = slot_del.clone();
+                            glib::idle_add_local_once(move || {
+                                if let Some(cb) = slot_idle.borrow().as_ref().cloned() {
+                                    cb();
+                                }
+                            });
+                        }
+                    })
+                };
+
+                let del_btn = gtk4::Button::builder()
+                    .icon_name("user-trash-symbolic")
+                    .valign(gtk4::Align::Center)
+                    .css_classes(["flat"])
+                    .sensitive(can_delete)
+                    .tooltip_text(lang.delete_profile_tooltip())
+                    .build();
+                {
+                    let del = do_delete.clone();
+                    del_btn.connect_clicked(move |_| del());
+                }
+
+                row.add_suffix(&rename_btn);
+                row.add_suffix(&del_btn);
+
+                attach_profile_context_menu(
+                    &row,
+                    lang,
+                    can_delete,
+                    open_rename,
+                    {
+                        let st_dup = st.clone();
+                        let on_ch = on_prof_ch.clone();
+                        let slot_dup = slot_c.clone();
+                        Rc::new(move || {
+                            let ok = {
+                                let mut s = st_dup.borrow_mut();
+                                let res = s.config.duplicate_profile(idx, lang.copy_word()).is_some();
+                                if res {
+                                    let _ = s.config.save_default();
+                                }
+                                res
+                            };
+                            if ok {
+                                on_ch();
+                                let slot_idle = slot_dup.clone();
+                                glib::idle_add_local_once(move || {
+                                    if let Some(cb) = slot_idle.borrow().as_ref().cloned() {
+                                        cb();
+                                    }
+                                });
+                            }
+                        })
+                    },
+                    do_delete,
+                );
+
+                {
+                    let st_sel = st.clone();
+                    let on_sw = on_prof_sw.clone();
+                    row.connect_activated(move |_| {
+                        let switched = {
+                            let mut s = st_sel.borrow_mut();
+                            if s.config.active_profile_index == idx {
+                                false
+                            } else if s.config.select_profile(idx) {
+                                let _ = s.config.save_default();
+                                s.notify_mouse_changed();
+                                true
+                            } else {
+                                false
+                            }
+                        };
+                        if switched {
+                            on_sw();
+                        }
+                    });
+                }
+
+                list_box.append(&row);
+            }
+        })
+    };
+
+    *refresh_profiles_slot.borrow_mut() = Some(refresh_profiles.clone());
+
+    let create_profile_action: Rc<dyn Fn()> = {
+        let st = state.clone();
+        let entry = profile_entry.clone();
+        let refresh_p = refresh_profiles.clone();
+        let on_ch = on_profiles_changed.clone();
+        let toast_fn = on_toast.clone();
+        Rc::new(move || {
+            let name = entry.text().trim().to_string();
+            if name.is_empty() {
+                return;
+            }
+            let created = {
+                let mut s = st.borrow_mut();
+                if s.config.create_profile(name).is_some() {
+                    let _ = s.config.save_default();
+                    true
+                } else {
+                    false
+                }
+            };
+            if created {
+                entry.set_text("");
+                on_ch();
+                refresh_p();
+            } else {
+                toast_fn(lang.toast_profile_exists().to_string());
+            }
+        })
+    };
+
+    {
+        let act = create_profile_action.clone();
+        create_profile_btn.connect_clicked(move |_| act());
+    }
+    {
+        let act = create_profile_action;
+        profile_entry.connect_entry_activated(move |_| act());
+    }
+
+    refresh_profiles();
 
     let manage_group = adw::PreferencesGroup::builder()
         .title(lang.macro_library_group())
@@ -263,6 +550,182 @@ pub fn build(
 
     refresh_macros();
     page
+}
+
+fn attach_profile_context_menu(
+    widget: &impl IsA<gtk4::Widget>,
+    lang: Lang,
+    can_delete: bool,
+    on_rename: Rc<dyn Fn()>,
+    on_duplicate: Rc<dyn Fn()>,
+    on_delete: Rc<dyn Fn()>,
+) {
+    let popover = gtk4::Popover::builder()
+        .has_arrow(false)
+        .halign(gtk4::Align::Start)
+        .build();
+    popover.set_parent(widget);
+
+    let menu_box = gtk4::Box::builder()
+        .orientation(gtk4::Orientation::Vertical)
+        .spacing(2)
+        .margin_top(4)
+        .margin_bottom(4)
+        .margin_start(4)
+        .margin_end(4)
+        .build();
+
+    let ren_btn = make_add_menu_item("document-edit-symbolic", lang.rename_action(), None);
+    let dup_btn = make_add_menu_item("edit-copy-symbolic", lang.duplicate_action(), None);
+    let del_btn = make_add_menu_item("user-trash-symbolic", lang.delete_action(), None);
+    del_btn.add_css_class("destructive-action");
+    del_btn.set_sensitive(can_delete);
+
+    {
+        let pop_w = popover.downgrade();
+        ren_btn.connect_clicked(move |_| {
+            if let Some(p) = pop_w.upgrade() {
+                p.popdown();
+            }
+            on_rename();
+        });
+    }
+    {
+        let pop_w = popover.downgrade();
+        dup_btn.connect_clicked(move |_| {
+            if let Some(p) = pop_w.upgrade() {
+                p.popdown();
+            }
+            on_duplicate();
+        });
+    }
+    {
+        let pop_w = popover.downgrade();
+        del_btn.connect_clicked(move |_| {
+            if let Some(p) = pop_w.upgrade() {
+                p.popdown();
+            }
+            on_delete();
+        });
+    }
+
+    menu_box.append(&ren_btn);
+    menu_box.append(&dup_btn);
+    menu_box.append(&del_btn);
+    popover.set_child(Some(&menu_box));
+
+    let click = gtk4::GestureClick::builder().button(3).build();
+    let pop_w = popover.downgrade();
+    click.connect_pressed(move |_, _, x, y| {
+        if let Some(p) = pop_w.upgrade() {
+            p.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+            p.popup();
+        }
+    });
+    widget.add_controller(click);
+}
+
+fn open_rename_profile_dialog(
+    parent: &impl IsA<gtk4::Widget>,
+    state: SharedState,
+    profile_idx: usize,
+    current_name: &str,
+    lang: Lang,
+    on_saved: Rc<dyn Fn()>,
+    on_toast: Rc<dyn Fn(String)>,
+) {
+    let dialog = adw::Dialog::builder()
+        .title(lang.rename_profile_title())
+        .content_width(400)
+        .build();
+
+    let header = adw::HeaderBar::builder()
+        .show_end_title_buttons(false)
+        .show_start_title_buttons(false)
+        .build();
+
+    let cancel_btn = gtk4::Button::builder()
+        .label(lang.cancel_changes())
+        .build();
+    let save_btn = gtk4::Button::builder()
+        .label(lang.save_btn())
+        .css_classes(["suggested-action"])
+        .build();
+    header.pack_start(&cancel_btn);
+    header.pack_end(&save_btn);
+
+    let entry = adw::EntryRow::builder()
+        .title(lang.rename_profile_field())
+        .text(current_name)
+        .build();
+
+    let group = adw::PreferencesGroup::new();
+    group.add(&entry);
+
+    let body = gtk4::Box::builder()
+        .orientation(gtk4::Orientation::Vertical)
+        .margin_top(16)
+        .margin_bottom(20)
+        .margin_start(16)
+        .margin_end(16)
+        .build();
+    body.append(&group);
+
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&header);
+    toolbar.set_content(Some(&body));
+    dialog.set_child(Some(&toolbar));
+
+    {
+        let dlg_w = dialog.downgrade();
+        cancel_btn.connect_clicked(move |_| {
+            if let Some(d) = dlg_w.upgrade() {
+                d.close();
+            }
+        });
+    }
+
+    let do_save: Rc<dyn Fn()> = {
+        let st = state;
+        let ent = entry.clone();
+        let dlg_w = dialog.downgrade();
+        let cb = on_saved;
+        let toast_fn = on_toast;
+        Rc::new(move || {
+            let new_name = ent.text().trim().to_string();
+            if new_name.is_empty() {
+                return;
+            }
+            let renamed = {
+                let mut s = st.borrow_mut();
+                if s.config.rename_profile(profile_idx, new_name) {
+                    let _ = s.config.save_default();
+                    true
+                } else {
+                    false
+                }
+            };
+            if renamed {
+                cb();
+                if let Some(d) = dlg_w.upgrade() {
+                    d.close();
+                }
+            } else {
+                toast_fn(lang.toast_profile_exists().to_string());
+            }
+        })
+    };
+
+    {
+        let save = do_save.clone();
+        save_btn.connect_clicked(move |_| save());
+    }
+    {
+        let save = do_save;
+        entry.connect_entry_activated(move |_| save());
+    }
+
+    dialog.present(Some(parent));
 }
 
 fn attach_row_context_menu(

@@ -27,6 +27,17 @@ fn sync_window_icon(window: &adw::ApplicationWindow, is_dark: bool) {
     window.set_icon_name(Some(icon_name));
 }
 
+fn sync_tray_profiles(state: &SharedState, tray: &Rc<RefCell<TrayController>>, lang: Lang) {
+    let (names, active_idx) = {
+        let s = state.borrow();
+        (
+            s.config.profiles.iter().map(|p| p.name.clone()).collect(),
+            s.config.active_profile_index,
+        )
+    };
+    tray.borrow_mut().update_profiles(names, active_idx, lang);
+}
+
 #[allow(clippy::too_many_arguments)]
 fn populate_stack(
     stack: &adw::ViewStack,
@@ -35,6 +46,7 @@ fn populate_stack(
     lang: Lang,
     select_tab: &str,
     on_rebuild_ui: Rc<dyn Fn(Lang)>,
+    on_profiles_changed: Rc<dyn Fn()>,
     on_toast: Rc<dyn Fn(String)>,
 ) -> PowerPageHandles {
     for name in ["performance", "buttons", "macros", "power", "settings"] {
@@ -63,7 +75,21 @@ fn populate_stack(
         btn_handles.refresh();
     });
 
-    let macro_page = macros::build(state.clone(), lang, on_macros_changed);
+    let on_profile_switched: Rc<dyn Fn()> = {
+        let rebuild = on_rebuild_ui.clone();
+        Rc::new(move || {
+            rebuild(lang);
+        })
+    };
+
+    let macro_page = macros::build(
+        state.clone(),
+        lang,
+        on_macros_changed,
+        on_profiles_changed,
+        on_profile_switched,
+        on_toast.clone(),
+    );
     stack.add_titled_with_icon(
         &macro_page,
         Some("macros"),
@@ -202,7 +228,7 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("Attack Shark X3")
-        .default_width(1080)
+        .default_width(1120)
         .default_height(720)
         .content(&toast_overlay)
         .build();
@@ -222,11 +248,20 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
     let (tray_tx, tray_rx) = mpsc::channel::<TrayCommand>();
     let style_mgr = adw::StyleManager::default();
     sync_window_icon(&window, style_mgr.is_dark());
+    let (init_profile_names, init_profile_idx) = {
+        let s = state.borrow();
+        (
+            s.config.profiles.iter().map(|p| p.name.clone()).collect(),
+            s.config.active_profile_index,
+        )
+    };
     let tray = Rc::new(RefCell::new(TrayController::spawn(
         tray_tx,
         &initial_snap,
         !style_mgr.is_dark(),
         initial_lang,
+        init_profile_names,
+        init_profile_idx,
     )));
 
     {
@@ -248,6 +283,15 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         })
     };
 
+    let on_profiles_changed: Rc<dyn Fn()> = {
+        let st_c = state.clone();
+        let tray_c = tray.clone();
+        let lang_cell = current_lang.clone();
+        Rc::new(move || {
+            sync_tray_profiles(&st_c, &tray_c, lang_cell.get());
+        })
+    };
+
     let power_handles_cell: Rc<RefCell<Option<PowerPageHandles>>> = Rc::new(RefCell::new(None));
     let rebuild_slot: Rc<RefCell<Option<Rc<dyn Fn(Lang)>>>> = Rc::new(RefCell::new(None));
 
@@ -264,6 +308,7 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         let tray_c = tray.clone();
         let power_cell = power_handles_cell.clone();
         let slot_c = rebuild_slot.clone();
+        let prof_ch_cb = on_profiles_changed.clone();
         let toast_fn = on_toast.clone();
 
         Rc::new(move |new_lang: Lang| {
@@ -292,11 +337,13 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
                 new_lang,
                 &active_tab,
                 self_cb,
+                prof_ch_cb.clone(),
                 toast_fn.clone(),
             );
             let snap = st_c.borrow().snapshot();
             handles.update_telemetry(&snap, new_lang);
             tray_c.borrow_mut().update_telemetry(&snap, new_lang);
+            sync_tray_profiles(&st_c, &tray_c, new_lang);
             *power_cell.borrow_mut() = Some(handles);
         })
     };
@@ -309,7 +356,8 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         initial_lang,
         "performance",
         rebuild_fn,
-        on_toast,
+        on_profiles_changed,
+        on_toast.clone(),
     );
     *power_handles_cell.borrow_mut() = Some(initial_power);
 
@@ -335,6 +383,10 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
         let win_weak = window.downgrade();
         let tray_c = tray.clone();
         let quit_c = quitting.clone();
+        let st_tray = state.clone();
+        let lang_cell = current_lang.clone();
+        let slot_c = rebuild_slot.clone();
+        let toast_fn = on_toast;
         glib::timeout_add_local(Duration::from_millis(100), move || {
             while let Ok(cmd) = tray_rx.try_recv() {
                 match cmd {
@@ -342,6 +394,62 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
                         if let Some(win) = win_weak.upgrade() {
                             win.set_visible(true);
                             win.present();
+                        }
+                    }
+                    TrayCommand::SelectProfile(idx) => {
+                        let lang = lang_cell.get();
+                        let selected = {
+                            let mut s = st_tray.borrow_mut();
+                            if s.config.select_profile(idx) {
+                                let _ = s.config.save_default();
+                                Some((
+                                    s.config.active_profile().clone(),
+                                    s.config.macros.clone(),
+                                    Arc::clone(&s.device),
+                                ))
+                            } else {
+                                None
+                            }
+                        };
+                        if let Some((profile, macros_vec, dev_arc)) = selected {
+                            let prof_name = profile.name.clone();
+                            if let Some(cb) = slot_c.borrow().as_ref().cloned() {
+                                cb(lang);
+                            }
+                            let (tx, rx) = mpsc::channel::<Result<(), String>>();
+                            thread::spawn(move || {
+                                let guard = dev_arc.lock().unwrap();
+                                let res = match guard.as_ref() {
+                                    Some(dev) => dev
+                                        .apply_profile(&profile, &macros_vec, true)
+                                        .map_err(|e| e.to_string()),
+                                    None => Err(lang.toast_no_device_saved_local().into()),
+                                };
+                                let _ = tx.send(res);
+                            });
+                            let st_done = st_tray.clone();
+                            let toast_done = toast_fn.clone();
+                            glib::timeout_add_local(Duration::from_millis(50), move || {
+                                match rx.try_recv() {
+                                    Ok(Ok(())) => {
+                                        st_done.borrow_mut().mark_applied();
+                                        toast_done(format!(
+                                            "{} {prof_name}",
+                                            lang.toast_profile_switched()
+                                        ));
+                                        glib::ControlFlow::Break
+                                    }
+                                    Ok(Err(err)) => {
+                                        st_done.borrow().notify_mouse_changed();
+                                        toast_done(err);
+                                        glib::ControlFlow::Break
+                                    }
+                                    Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                                    Err(mpsc::TryRecvError::Disconnected) => {
+                                        glib::ControlFlow::Break
+                                    }
+                                }
+                            });
                         }
                     }
                     TrayCommand::Quit => {

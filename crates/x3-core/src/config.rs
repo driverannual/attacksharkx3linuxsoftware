@@ -154,6 +154,7 @@ impl AppConfig {
         for m in &mut cfg.macros {
             m.ensure_timeline_from_legacy();
         }
+        cfg.sync_macros_with_active_profile();
         Ok(cfg)
     }
 
@@ -181,17 +182,124 @@ impl AppConfig {
         &mut self.profiles[idx]
     }
 
+    pub fn sync_macros_with_active_profile(&mut self) {
+        let active_buttons = self.active_profile().buttons.clone();
+        for m in &mut self.macros {
+            let mut found_trigger = None;
+            for &phys in PhysicalButton::ALL {
+                if let ButtonAction::Macro { macro_name } = &active_buttons[phys.slot_index()] {
+                    if macro_name == &m.name {
+                        found_trigger = Some(phys);
+                        break;
+                    }
+                }
+            }
+            if let Some(trig) = found_trigger {
+                m.enabled = true;
+                m.trigger_button = trig;
+            } else {
+                m.enabled = false;
+            }
+        }
+    }
+
+    pub fn create_profile(&mut self, name: impl Into<String>) -> Option<usize> {
+        let clean = name.into().trim().to_string();
+        if clean.is_empty() || self.profiles.iter().any(|p| p.name.eq_ignore_ascii_case(&clean)) {
+            return None;
+        }
+        let mut profile = MouseProfile::default();
+        profile.name = clean;
+        self.profiles.push(profile);
+        Some(self.profiles.len() - 1)
+    }
+
+    pub fn select_profile(&mut self, idx: usize) -> bool {
+        if idx >= self.profiles.len() {
+            return false;
+        }
+        self.active_profile_index = idx;
+        self.sync_macros_with_active_profile();
+        true
+    }
+
+    pub fn rename_profile(&mut self, idx: usize, new_name: impl Into<String>) -> bool {
+        let clean = new_name.into().trim().to_string();
+        if clean.is_empty() || idx >= self.profiles.len() {
+            return false;
+        }
+        if self
+            .profiles
+            .iter()
+            .enumerate()
+            .any(|(i, p)| i != idx && p.name.eq_ignore_ascii_case(&clean))
+        {
+            return false;
+        }
+        self.profiles[idx].name = clean;
+        true
+    }
+
+    pub fn duplicate_profile(&mut self, idx: usize, copy_word: &str) -> Option<usize> {
+        let orig = self.profiles.get(idx)?.clone();
+        let mut candidate = format!("{} ({copy_word})", orig.name);
+        let mut n = 2usize;
+        while self
+            .profiles
+            .iter()
+            .any(|p| p.name.eq_ignore_ascii_case(&candidate))
+        {
+            candidate = format!("{} ({copy_word} {n})", orig.name);
+            n += 1;
+        }
+        let mut copy = orig;
+        copy.name = candidate;
+        let insert_idx = idx + 1;
+        self.profiles.insert(insert_idx, copy);
+        if self.active_profile_index >= insert_idx {
+            self.active_profile_index += 1;
+        }
+        Some(insert_idx)
+    }
+
+    pub fn delete_profile(&mut self, idx: usize) -> bool {
+        if self.profiles.len() <= 1 || idx >= self.profiles.len() {
+            return false;
+        }
+        self.profiles.remove(idx);
+        if self.active_profile_index >= self.profiles.len() {
+            self.active_profile_index = self.profiles.len() - 1;
+        } else if idx < self.active_profile_index {
+            self.active_profile_index -= 1;
+        }
+        self.sync_macros_with_active_profile();
+        true
+    }
+
     pub fn find_macro(&self, name: &str) -> Option<&MacroDefinition> {
         self.macros.iter().find(|m| m.name == name)
     }
 
-    fn unbind_macro_name(&mut self, macro_name: &str) {
+    fn unbind_macro_in_active_profile(&mut self, macro_name: &str) {
         let defaults = default_button_slots();
         let profile = self.active_profile_mut();
         for (slot_idx, slot) in profile.buttons.iter_mut().enumerate() {
             if let ButtonAction::Macro { macro_name: ref n } = slot {
                 if n == macro_name {
                     *slot = defaults[slot_idx].clone();
+                }
+            }
+        }
+    }
+
+    fn unbind_macro_everywhere(&mut self, macro_name: &str) {
+        let defaults = default_button_slots();
+        for profile in &mut self.profiles {
+            for (slot_idx, slot) in profile.buttons.iter_mut().enumerate() {
+                if let ButtonAction::Macro { macro_name: ref n } = slot {
+                    if n == macro_name {
+                        *slot = defaults[slot_idx].clone();
+                    }
                 }
             }
         }
@@ -217,7 +325,7 @@ impl AppConfig {
                 .set_button(trigger, ButtonAction::Macro { macro_name: name });
         } else {
             self.macros[idx].enabled = false;
-            self.unbind_macro_name(&name);
+            self.unbind_macro_in_active_profile(&name);
         }
     }
 
@@ -262,7 +370,7 @@ impl AppConfig {
     pub fn delete_macro(&mut self, idx: usize) {
         if idx < self.macros.len() {
             let removed = self.macros.remove(idx);
-            self.unbind_macro_name(&removed.name);
+            self.unbind_macro_everywhere(&removed.name);
         }
     }
 
@@ -337,5 +445,36 @@ mod tests {
         assert!(!cfg.macros[1].enabled);
         let dup2_idx = cfg.duplicate_macro(0, "Copy").unwrap();
         assert_eq!(cfg.macros[dup2_idx].name, "M1 (Copy 2)");
+    }
+
+    #[test]
+    fn test_profile_crud_and_single_json_roundtrip() {
+        let mut cfg = AppConfig::default();
+        assert_eq!(cfg.profiles.len(), 1);
+        assert!(!cfg.delete_profile(0));
+
+        let fps_idx = cfg.create_profile("FPS").unwrap();
+        assert_eq!(fps_idx, 1);
+        assert!(cfg.create_profile("fps").is_none());
+        assert!(cfg.create_profile("   ").is_none());
+
+        assert!(cfg.select_profile(fps_idx));
+        cfg.active_profile_mut().dpi_stages[0].dpi = 1600;
+        assert!(cfg.rename_profile(fps_idx, "CS2"));
+        assert_eq!(cfg.active_profile().name, "CS2");
+
+        let dup_idx = cfg.duplicate_profile(fps_idx, "Copy").unwrap();
+        assert_eq!(cfg.profiles[dup_idx].name, "CS2 (Copy)");
+        assert_eq!(cfg.profiles[dup_idx].dpi_stages[0].dpi, 1600);
+
+        let serialized = serde_json::to_string_pretty(&cfg).unwrap();
+        let restored: AppConfig = serde_json::from_str(&serialized).unwrap();
+        assert_eq!(restored.profiles.len(), 3);
+        assert_eq!(restored.active_profile_index, 1);
+        assert_eq!(restored.active_profile().name, "CS2");
+        assert_eq!(restored.profiles[2].dpi_stages[0].dpi, 1600);
+
+        assert!(cfg.delete_profile(dup_idx));
+        assert_eq!(cfg.profiles.len(), 2);
     }
 }
