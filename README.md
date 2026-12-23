@@ -14,12 +14,10 @@ A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration a
 
 ### Desktop App (`attack-shark-x3-gui`)
 - **Ultra-Light System Tray Mode (~27 MiB RSS / ~3.6 MiB private RAM):** Closing the window exits the GTK4/GPU process completely and keeps only a zero-GTK resident tray daemon (`--tray`) running for live battery telemetry (`Battery - 90%`) and instant profile switching. Clicking the tray icon uses Wayland `xdg-activation-v1` to open the window directly in the foreground.
-- **Floating Unsaved-Changes Bar:** Appears at the bottom only when hardware settings change, letting you **Apply** or **Cancel** with one click. App preferences never rewrite mouse memory.
 - **Performance:**
   - Discrete 4-step **Response Speed** slider (`125`, `250`, `500`, `1000 Hz`)
   - Up to **8 DPI levels** (`50–26,000 DPI`, `50 DPI` steps) with a dedicated **Active Speed** selector
   - **Lift-Off Height** (`1 mm` / `2 mm`), **Double-Click Protection** (`4–50 ms`), **Smooth Tracking** (Motion Sync), **Jitter Smoothing** (Ripple Control), and **Straight-Line Assist** (Angle Snapping)
-- **Buttons:** Two-column visual layout featuring a theme-adaptive SVG illustration of the Attack Shark X3 alongside localized remapping for all physical buttons and scroll directions.
 - **Macros & Profiles:**
   - **Multi-Profile Management:** Create, activate, rename, duplicate, and delete named profiles — all stored in a single `config.json` (and included automatically in single-file backups) and switchable anytime via the **tray icon right-click menu** or the built-in `?` guide.
   - **Visual Timeline Macro Editor:** Per-macro On/Off switches, right-click Duplicate/Delete, pinned top **Trigger Button**, drag-and-drop reorderable blocks (**Pause**, **Key to Press**, **Start Loop**, **End Loop**), and searchable key picker compiled to hardware `Report 0x09` (up to 46 actions).
@@ -31,11 +29,13 @@ A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration a
 
 ### Headless CLI (`attack-shark-x3-cli`)
 - Scriptable control for DPI, polling rate, lift-off distance, sensor toggles, debounce, sleep timers, button remapping, and live battery queries (great for **Waybar**, **Polybar**, **Hyprland**, **Sway**, or `systemd`).
+- See the full command reference and usage guide in [**docs/CLI.md**](docs/CLI.md).
 
 ---
 
 ## Documentation
 
+- [**CLI Reference (`docs/CLI.md`)**](docs/CLI.md) — Every supported CLI command, flag, button/action token, and Waybar scripting examples.
 - [**Backend & Architecture (`docs/BACKEND.md`)**](docs/BACKEND.md) — Crate responsibilities, HID/2.4 GHz transport & ACK state machine, single-file JSON config, macro compiler, dual-process tray daemon, and packaging.
 - [**USB HID Protocol (`docs/PROTOCOL.md`)**](docs/PROTOCOL.md) — Reverse-engineered packet layouts, report IDs, and checksum specs.
 - [**Legacy Code Archive (`docs/LEGACY_ARCHIVE.md`)**](docs/LEGACY_ARCHIVE.md) — Archived legacy/unused code preserved for reference.
@@ -50,6 +50,7 @@ A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration a
 ├── Cargo.toml
 ├── CHANGELOG.md
 ├── docs/
+│   ├── CLI.md
 │   ├── BACKEND.md
 │   ├── PROTOCOL.md
 │   └── LEGACY_ARCHIVE.md
@@ -135,6 +136,8 @@ cd attacksharkx3linuxsoftware
 
 ## CLI Examples
 
+Quick preview (see [**docs/CLI.md**](docs/CLI.md) for all commands, options, and button/action names):
+
 ```bash
 attack-shark-x3-cli status
 attack-shark-x3-cli battery --raw
@@ -142,6 +145,7 @@ attack-shark-x3-cli dpi --stage 2 --value 1600 --activate
 attack-shark-x3-cli polling 1000
 attack-shark-x3-cli sensor --lod 1 --motion-sync true --ripple false --angle-snap false
 attack-shark-x3-cli debounce 4
+attack-shark-x3-cli button forward play-pause
 attack-shark-x3-cli apply --full
 attack-shark-x3-cli reset
 ```
