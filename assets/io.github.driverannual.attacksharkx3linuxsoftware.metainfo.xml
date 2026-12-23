@@ -68,6 +68,18 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.2.0" date="2026-12-23">
+      <description>
+        <p>Multi-profile support, mouse illustration layout, zero-GTK tray daemon, and UX writing overhaul.</p>
+        <ul>
+          <li>Added multi-profile management in the Macros &amp; Profiles tab with tray right-click switching and single-file JSON backup</li>
+          <li>Redesigned Buttons tab with theme-adaptive Attack Shark X3 vector illustration and localized actions</li>
+          <li>Split system tray into a zero-GTK resident mode (~3.6 MiB private RAM) with Wayland foreground window activation</li>
+          <li>Replaced polling rate dropdown with a discrete 4-step Hz slider and shortened UX copy across EN, PT, ES, and FR</li>
+          <li>Auto-apply restored backups and added complete backend and legacy archive documentation</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.2" date="2026-12-18">
       <description>
         <p>Added a Start on Login option.</p>

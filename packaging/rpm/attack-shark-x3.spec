@@ -74,6 +74,12 @@ fi
 %{_datadir}/icons/hicolor/*/apps/%{app_id}-light.png
 
 %changelog
+* Wed Dec 23 2026 driverannual <driverannual@users.noreply.github.com> - 0.2.0-1
+- Add multi-profile management in Macros & Profiles tab and tray right-click switcher
+- Add theme-adaptive mouse SVG illustration on Buttons tab and discrete Hz slider
+- Split zero-GTK resident tray daemon for minimal RAM and Wayland foreground activation
+- Overhaul non-technical UX copy across EN, PT, ES, and FR and auto-apply restored backups
+
 * Fri Dec 18 2026 driverannual <driverannual@users.noreply.github.com> - 0.1.2-1
 - Add Start on Login option (launches hidden in the system tray)
 * Fri Dec 18 2026 driverannual <driverannual@users.noreply.github.com> - 0.1.1-1

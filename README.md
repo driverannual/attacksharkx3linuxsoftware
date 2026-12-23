@@ -157,8 +157,8 @@ Download the `.AppImage` from GitHub Releases or build it locally (bundles GTK4 
 
 ```bash
 ./scripts/build-appimage.sh
-./dist/AttackSharkX3-0.1.2-x86_64.AppImage          # Launch GUI
-./dist/AttackSharkX3-0.1.2-x86_64.AppImage --cli status
+./dist/AttackSharkX3-0.2.0-x86_64.AppImage          # Launch GUI
+./dist/AttackSharkX3-0.2.0-x86_64.AppImage --cli status
 ```
 
 *(Note: For AppImage on Linux, make sure `assets/99-attack-shark-x3.rules` is installed to `/etc/udev/rules.d/` so your user has non-root access to `/dev/hidraw*`.)*
