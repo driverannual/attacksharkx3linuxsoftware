@@ -108,10 +108,13 @@ This document describes the complete backend and desktop architecture of the **A
 
 Built with GTK4 (`0.11`) + libadwaita (`0.9`) and `ksni` (`0.3`, blocking D-Bus SNI client).
 
-### 4.1 Startup, Single-Instance & Autostart (`main.rs`, `autostart.rs`)
-- Single-instance `adw::Application` (`APP_ID = io.github.driverannual.attacksharkx3linuxsoftware`).
-- Supports `--hidden` flag: when launched with `--hidden` and `persist_in_tray == true`, starts minimized in the system tray without presenting the window.
-- `autostart.rs` manages `$XDG_CONFIG_HOME/autostart/io.github.driverannual.attacksharkx3linuxsoftware.desktop` (`Exec="<bin_or_appimage>" --hidden`).
+### 4.1 Dual-Process Architecture, Startup & Autostart (`main.rs`, `tray_daemon.rs`, `autostart.rs`)
+- `attack-shark-x3-gui` is a single binary with two execution modes:
+  - **Zero-GTK Tray Daemon (`--tray` / `--hidden`):** runs `tray_daemon::run()` without ever initializing GTK4, libadwaita, Pango, Cairo, Mesa, OpenGL, or Vulkan. Only `x3-core` (battery monitor + profile switching) and `ksni` (D-Bus `StatusNotifierItem`) are loaded in memory.
+  - **On-Demand GUI Window (default / `--window`):** runs the single-instance `adw::Application` (`APP_ID = io.github.driverannual.attacksharkx3linuxsoftware`). When the user closes the window with `persist_in_tray == true`, the GTK4 process exits completely and returns 100% of GUI/GPU memory to the OS while the lightweight `--tray` daemon stays resident.
+- **Wayland Foreground Activation:** clicking the tray icon or **Open** captures `ksni::current_xdg_activation_token()` (`xdg-activation-v1`) and forwards it via `XDG_ACTIVATION_TOKEN` / `DESKTOP_STARTUP_ID` (`win.set_startup_id`), raising the window cleanly to the foreground on KDE Plasma 6 Wayland and other compositors.
+- **Local IPC (`$XDG_RUNTIME_DIR/attack-shark-x3-tray.sock`):** lightweight Unix domain socket enforces single-instance `--tray` and lets the GUI send `SYNC [dark|light]` (instant profile/theme/language updates) or `QUIT`.
+- `autostart.rs` manages `$XDG_CONFIG_HOME/autostart/io.github.driverannual.attacksharkx3linuxsoftware.desktop` (`Exec="<bin_or_appimage>" --hidden`), launching directly into the zero-GTK tray daemon at login.
 
 ### 4.2 State & Hardware Change Diffing (`state.rs`, `window.rs`)
 - `AppState` compares `config.active_profile()` and `config.macros` against `last_applied_profile` and `last_applied_macros`.

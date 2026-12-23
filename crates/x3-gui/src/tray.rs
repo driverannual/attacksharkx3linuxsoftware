@@ -11,9 +11,9 @@ use crate::state::DeviceSnapshot;
 const TRAY_ICON_WHITE_PNG: &[u8] = include_bytes!("../../../assets/icons/iconWhite_64px.png");
 const TRAY_ICON_BLACK_PNG: &[u8] = include_bytes!("../../../assets/icons/iconBlack_64px.png");
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TrayCommand {
-    ShowWindow,
+    ShowWindow(Option<String>),
     SelectProfile(usize),
     Quit,
 }
@@ -129,7 +129,8 @@ impl Tray for X3Tray {
     }
 
     fn activate(&mut self, _x: i32, _y: i32) {
-        let _ = self.tx.send(TrayCommand::ShowWindow);
+        let token = ksni::current_xdg_activation_token();
+        let _ = self.tx.send(TrayCommand::ShowWindow(token));
     }
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
@@ -168,7 +169,8 @@ impl Tray for X3Tray {
             StandardItem {
                 label: self.open_label.clone(),
                 activate: Box::new(|tray: &mut Self| {
-                    let _ = tray.tx.send(TrayCommand::ShowWindow);
+                    let token = ksni::current_xdg_activation_token();
+                    let _ = tray.tx.send(TrayCommand::ShowWindow(token));
                 }),
                 ..Default::default()
             }

@@ -99,9 +99,16 @@ pub fn build(
     {
         let st = state.clone();
         tray_row.connect_active_notify(move |row| {
+            let active = row.is_active();
             let mut s = st.borrow_mut();
-            s.config.app_settings.persist_in_tray = row.is_active();
+            s.config.app_settings.persist_in_tray = active;
             let _ = s.config.save_default();
+            drop(s);
+            if active {
+                crate::tray_daemon::ensure_running(Some(adw::StyleManager::default().is_dark()));
+            } else {
+                crate::tray_daemon::request_quit();
+            }
         });
     }
     app_group.add(&tray_row);
@@ -124,6 +131,8 @@ pub fn build(
             let mut s = st.borrow_mut();
             s.config.app_settings.theme = chosen;
             let _ = s.config.save_default();
+            drop(s);
+            crate::tray_daemon::notify_sync(Some(adw::StyleManager::default().is_dark()));
         });
     }
     app_group.add(&theme_row);

@@ -3,6 +3,7 @@ mod i18n;
 mod pages;
 mod state;
 mod tray;
+mod tray_daemon;
 mod window;
 
 use std::path::PathBuf;
@@ -99,7 +100,19 @@ fn load_app_css() {
 }
 
 fn main() -> glib::ExitCode {
-    let start_hidden = std::env::args().any(|a| a == "--hidden");
+    let args: Vec<String> = std::env::args().collect();
+    let is_tray = args.iter().any(|a| a == "--tray");
+    let is_hidden = args.iter().any(|a| a == "--hidden");
+    if is_tray || is_hidden {
+        let persist = x3_core::AppConfig::load_default()
+            .map(|c| c.app_settings.persist_in_tray)
+            .unwrap_or(true);
+        if is_tray || persist {
+            tray_daemon::run();
+            return glib::ExitCode::SUCCESS;
+        }
+    }
+
     let app = adw::Application::builder()
         .application_id(APP_ID)
         .build();
@@ -110,7 +123,6 @@ fn main() -> glib::ExitCode {
         gtk4::Window::set_default_icon_name(APP_ID);
     });
 
-    let first_activation = std::cell::Cell::new(start_hidden);
     app.connect_activate(move |app| {
         if let Some(existing) = app.windows().into_iter().next() {
             existing.set_visible(true);
@@ -118,11 +130,12 @@ fn main() -> glib::ExitCode {
             return;
         }
         let win = window::build_window(app);
-        let persist = x3_core::AppConfig::load_default()
-            .map(|c| c.app_settings.persist_in_tray)
-            .unwrap_or(true);
-        if first_activation.replace(false) && persist {
-            return;
+        if let Ok(tok) = std::env::var("XDG_ACTIVATION_TOKEN")
+            .or_else(|_| std::env::var("DESKTOP_STARTUP_ID"))
+        {
+            if !tok.is_empty() {
+                win.set_startup_id(&tok);
+            }
         }
         win.present();
     });
