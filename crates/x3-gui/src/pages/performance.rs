@@ -15,11 +15,11 @@ pub fn build(state: SharedState, lang: Lang) -> adw::PreferencesPage {
         .description(lang.perf_sensor_desc())
         .build();
 
-    let (init_poll, init_lod, init_debounce, init_msync, init_ripple, init_angle) = {
+    let (init_poll_rate, init_lod, init_debounce, init_msync, init_ripple, init_angle) = {
         let s = state.borrow();
         let p = s.config.active_profile();
         (
-            p.polling_rate as u32,
+            p.polling_rate,
             p.lod as u32,
             f64::from(p.debounce_ms),
             p.motion_sync,
@@ -28,27 +28,62 @@ pub fn build(state: SharedState, lang: Lang) -> adw::PreferencesPage {
         )
     };
 
-    let poll_labels: Vec<&str> = PollingRate::ALL
-        .iter()
-        .map(|&r| lang.polling_label(r))
-        .collect();
-    let poll_row = adw::ComboRow::builder()
+    let poll_row = adw::ActionRow::builder()
         .title(lang.polling_rate())
         .subtitle(lang.polling_rate_sub())
-        .model(&gtk4::StringList::new(&poll_labels))
-        .selected(init_poll)
         .build();
+
+    let poll_box = gtk4::Box::builder()
+        .orientation(gtk4::Orientation::Horizontal)
+        .spacing(10)
+        .valign(gtk4::Align::Center)
+        .build();
+
+    let poll_adj = gtk4::Adjustment::new(f64::from(init_poll_rate as u8), 0.0, 3.0, 1.0, 1.0, 0.0);
+    let poll_scale = gtk4::Scale::builder()
+        .orientation(gtk4::Orientation::Horizontal)
+        .adjustment(&poll_adj)
+        .digits(0)
+        .round_digits(0)
+        .draw_value(false)
+        .width_request(156)
+        .valign(gtk4::Align::Center)
+        .build();
+    for i in 0..4 {
+        poll_scale.add_mark(f64::from(i), gtk4::PositionType::Bottom, None);
+    }
+
+    let poll_value_lbl = gtk4::Label::builder()
+        .label(format!("{} Hz", init_poll_rate.hz()))
+        .width_chars(7)
+        .xalign(1.0)
+        .valign(gtk4::Align::Center)
+        .css_classes(["numeric"])
+        .build();
+
     {
         let st = state.clone();
-        poll_row.connect_selected_notify(move |row| {
-            let idx = row.selected() as usize;
+        let lbl = poll_value_lbl.clone();
+        poll_scale.connect_value_changed(move |scale| {
+            let idx = scale.value().round().clamp(0.0, 3.0) as usize;
+            if (scale.value() - idx as f64).abs() > f64::EPSILON {
+                scale.set_value(idx as f64);
+                return;
+            }
             if let Some(&rate) = PollingRate::ALL.get(idx) {
+                lbl.set_label(&format!("{} Hz", rate.hz()));
                 let mut s = st.borrow_mut();
-                s.config.active_profile_mut().polling_rate = rate;
-                s.notify_mouse_changed();
+                if s.config.active_profile().polling_rate != rate {
+                    s.config.active_profile_mut().polling_rate = rate;
+                    s.notify_mouse_changed();
+                }
             }
         });
     }
+
+    poll_box.append(&poll_scale);
+    poll_box.append(&poll_value_lbl);
+    poll_row.add_suffix(&poll_box);
     sensor_group.add(&poll_row);
 
     let lod_row = adw::ComboRow::builder()
