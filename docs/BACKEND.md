@@ -1,4 +1,4 @@
-# Backend & Architecture Documentation — Attack Shark X3 Linux Software
+# Backend & Architecture Documentation (Attack Shark X3 Linux Software)
 
 This document describes the complete backend and desktop architecture of the **Attack Shark X3 Linux Software** workspace (`x3-core`, `x3-cli`, and `x3-gui`). For byte-level USB HID report layouts and checksum formulas, see [PROTOCOL.md](PROTOCOL.md). For archived legacy/unused code removed from upstream, see [LEGACY_ARCHIVE.md](LEGACY_ARCHIVE.md).
 
@@ -85,7 +85,7 @@ This document describes the complete backend and desktop architecture of the **A
 
 ### 2.5 Single-File Configuration & Multi-Profile Storage (`config.rs`)
 - All profiles, macros, active profile index, and app preferences live inside one `AppConfig` struct serialized as pretty JSON (`~/.config/attack-shark-x3/config.json`) via atomic write-and-rename (`config.json.tmp` -> `config.json`).
-- **No per-profile files are ever created** — exporting a backup (`AppConfig::save_to`) writes the complete `AppConfig` (including every profile and macro) into a single `.json` file, and importing (`AppConfig::load_from`) validates every profile in the bundle.
+- **No per-profile files are ever created:** exporting a backup (`AppConfig::save_to`) writes the complete `AppConfig` (including every profile and macro) into a single `.json` file, and importing (`AppConfig::load_from`) validates every profile in the bundle.
 - Profile CRUD helpers:
   - `create_profile(name)` (rejects empty/case-insensitive duplicates)
   - `select_profile(idx)` (switches active profile and calls `sync_macros_with_active_profile()`)

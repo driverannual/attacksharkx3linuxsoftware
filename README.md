@@ -1,4 +1,4 @@
-# Attack Shark X3 — Linux Software & Driver
+# Attack Shark X3: Linux Software & Driver
 
 > **Disclaimer:** Independent, community-developed open-source project licensed under **GNU GPL v3.0**. Not affiliated with, endorsed by, or associated with Attack Shark or its parent company.
 
@@ -19,7 +19,7 @@ A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration a
   - Up to **8 DPI levels** (`50–26,000 DPI`, `50 DPI` steps) with a dedicated **Active Speed** selector
   - **Lift-Off Height** (`1 mm` / `2 mm`), **Double-Click Protection** (`4–50 ms`), **Smooth Tracking** (Motion Sync), **Jitter Smoothing** (Ripple Control), and **Straight-Line Assist** (Angle Snapping)
 - **Macros & Profiles:**
-  - **Multi-Profile Management:** Create, activate, rename, duplicate, and delete named profiles — all stored in a single `config.json` (and included automatically in single-file backups) and switchable anytime via the **tray icon right-click menu** or the built-in `?` guide.
+  - **Multi-Profile Management:** Create, activate, rename, duplicate, and delete named profiles. Everything is stored in a single `config.json` (included automatically in single-file backups) and switchable anytime via the **tray icon right-click menu** or the built-in `?` guide.
   - **Visual Timeline Macro Editor:** Per-macro On/Off switches, right-click Duplicate/Delete, pinned top **Trigger Button**, drag-and-drop reorderable blocks (**Pause**, **Key to Press**, **Start Loop**, **End Loop**), and searchable key picker compiled to hardware `Report 0x09` (up to 46 actions).
 - **Power:** Live connection and battery status gauge plus **Light Sleep** (`0.5–30 min`) and **Deep Sleep** (`1–60 min`) timers.
 - **Settings & Backup:**
@@ -35,11 +35,11 @@ A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration a
 
 ## Documentation
 
-- [**CLI Reference (`docs/CLI.md`)**](docs/CLI.md) — Every supported CLI command, flag, button/action token, and Waybar scripting examples.
-- [**Backend & Architecture (`docs/BACKEND.md`)**](docs/BACKEND.md) — Crate responsibilities, HID/2.4 GHz transport & ACK state machine, single-file JSON config, macro compiler, dual-process tray daemon, and packaging.
-- [**USB HID Protocol (`docs/PROTOCOL.md`)**](docs/PROTOCOL.md) — Reverse-engineered packet layouts, report IDs, and checksum specs.
-- [**Legacy Code Archive (`docs/LEGACY_ARCHIVE.md`)**](docs/LEGACY_ARCHIVE.md) — Archived legacy/unused code preserved for reference.
-- [**Changelog (`CHANGELOG.md`)**](CHANGELOG.md) — Full version history.
+- [**CLI Reference (`docs/CLI.md`)**](docs/CLI.md): Every supported CLI command, flag, button/action token, and Waybar scripting examples.
+- [**Backend & Architecture (`docs/BACKEND.md`)**](docs/BACKEND.md): Crate responsibilities, HID/2.4 GHz transport & ACK state machine, single-file JSON config, macro compiler, dual-process tray daemon, and packaging.
+- [**USB HID Protocol (`docs/PROTOCOL.md`)**](docs/PROTOCOL.md): Reverse-engineered packet layouts, report IDs, and checksum specs.
+- [**Legacy Code Archive (`docs/LEGACY_ARCHIVE.md`)**](docs/LEGACY_ARCHIVE.md): Archived legacy/unused code preserved for reference.
+- [**Changelog (`CHANGELOG.md`)**](CHANGELOG.md): Full version history.
 
 ---
 

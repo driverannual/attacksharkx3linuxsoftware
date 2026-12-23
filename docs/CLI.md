@@ -1,4 +1,4 @@
-# CLI Reference — `attack-shark-x3-cli`
+# CLI Reference: `attack-shark-x3-cli`
 
 Complete command reference for the headless **Attack Shark X3** Linux CLI (`attack-shark-x3-cli`).
 
@@ -11,8 +11,8 @@ All commands read and persist settings in `~/.config/attack-shark-x3/config.json
 | Flag | Values | Description |
 | :--- | :--- | :--- |
 | `--mode <MODE>` | `wired`, `usb`, `wireless`, `2.4g`, `dongle` | Force a specific transport instead of auto-detecting (by default Wired USB is preferred when both are connected). |
-| `-h`, `--help` | — | Print help for the CLI or a specific subcommand. |
-| `-V`, `--version` | — | Print the installed version. |
+| `-h`, `--help` | None | Print help for the CLI or a specific subcommand. |
+| `-V`, `--version` | None | Print the installed version. |
 
 ```bash
 attack-shark-x3-cli --mode wireless battery --raw

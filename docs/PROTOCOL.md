@@ -1,4 +1,4 @@
-# Attack Shark X3 — USB HID & BLE Protocol Specification
+# Attack Shark X3: USB HID & BLE Protocol Specification
 
 Reverse-engineered directly from `X3.exe`, `hiddriver_1.dll` (`hiddriver_2.dll`), `Hook.dll`, and `res/MS/MS_1/ms_1_page.xml` for building a native Linux driver/GUI in **Rust + GTK4 + libadwaita**.
 
@@ -15,10 +15,10 @@ Reverse-engineered directly from `X3.exe`, `hiddriver_1.dll` (`hiddriver_2.dll`)
 ### USB HID Collections (Wired & 2.4 GHz)
 From `hiddriver_1.dll` (`OpenMatchingHidDevice` @ `0x10001d70`):
 
-1. **Configuration Channel (Feature Reports — Host → Mouse)**
+1. **Configuration Channel (Feature Reports: Host → Mouse)**
    - **Usage Page:** `0x000B`, **Usage:** `0x0000`
    - Uses `HIDIOCSFEATURE` / `hidapi::HidDevice::send_feature_report(&buf)` (Windows `HidD_SetFeature`).
-2. **Monitor / Event Channel (Input Reports — Mouse → Host)**
+2. **Monitor / Event Channel (Input Reports: Mouse → Host)**
    - **Usage Page:** `0x000A`, **Usage:** `0x0000`
    - Uses `read()` / `hidapi::HidDevice::read_timeout(&mut buf, ms)`.
    - Delivers **Report ID `0x03`** notifications (battery level, sleep/wake, active DPI stage, wireless command ACKs).
@@ -51,7 +51,7 @@ fn checksum16(payload: &[u8]) -> [u8; 2] {
 
 ## 3. Host → Mouse Packets (HID Feature Reports / BLE `0xFEE3`)
 
-### 3.1 Report `0x0C` — Full Profile Sync Preamble (10 bytes)
+### 3.1 Report `0x0C`: Full Profile Sync Preamble (10 bytes)
 Sent once before pushing a full profile reset/sync:
 ```text
 Offset  Value   Description
@@ -64,7 +64,7 @@ Offset  Value   Description
 6..9    0x00    Zero padding
 ```
 
-### 3.2 Report `0x04` — DPI, Sensor Settings & DPI Colors (56 bytes)
+### 3.2 Report `0x04`: DPI, Sensor Settings & DPI Colors (56 bytes)
 ```text
 Offset  Size  Description
 0       1     Report ID = 0x04
@@ -86,7 +86,7 @@ Offset  Size  Description
 - **DPI Range:** `50` to `26,000` DPI in `50` DPI increments (`step = 1..520`, `raw = step - 1 = 0..519`).
 - **Default 6 stages:** `800` (Red), `1600` (Green, active), `2400` (Blue), `3200` (Yellow), `5000` (Cyan), `26000` (Magenta).
 
-### 3.3 Report `0x05` — Lighting, Sleep Timers & Key Debounce (15 bytes)
+### 3.3 Report `0x05`: Lighting, Sleep Timers & Key Debounce (15 bytes)
 ```text
 Offset  Size  Description
 0       1     Report ID = 0x05
@@ -109,7 +109,7 @@ Offset  Size  Description
 13..14  2     Zero padding
 ```
 
-### 3.4 Report `0x06` — Polling Rate (9 bytes, USB & 2.4 GHz only)
+### 3.4 Report `0x06`: Polling Rate (9 bytes, USB & 2.4 GHz only)
 ```text
 Offset  Size  Description
 0       1     Report ID = 0x06
@@ -124,7 +124,7 @@ Offset  Size  Description
 5..8    4     Zero padding
 ```
 
-### 3.5 Report `0x08` — Button Remapping (59 bytes)
+### 3.5 Report `0x08`: Button Remapping (59 bytes)
 ```text
 Offset  Size  Description
 0       1     Report ID = 0x08
@@ -156,7 +156,7 @@ Offset  Size  Description
 - **Macro:** `[0x12, 0x00, slot_index + 1]` (1-based slot index)
 - **Media:** Player=`0x15`, Prev=`0x16`, Next=`0x17`, Play/Pause=`0x18`, Stop=`0x19`, Mute=`0x1A`, VolUp=`0x1B`, VolDown=`0x1C`
 
-### 3.6 Report `0x09` — Macro Upload (131 bytes logical / 3×64 bytes USB)
+### 3.6 Report `0x09`: Macro Upload (131 bytes logical / 3×64 bytes USB)
 First construct the 131-byte logical packet:
 ```text
 Offset    Size  Description
@@ -210,7 +210,7 @@ Offset    Size  Description
 
 ## 5. Important 2.4 GHz Wireless Behavior for Your Rust Driver
 
-1. **No direct settings read-back:** The Windows software does **not** call `GetFeature` to read settings back from the mouse — it stores profiles locally on disk (`Data/ms_1/pro.data`) and pushes settings to the mouse via `SetFeature`. Keep a local config file (e.g. `~/.config/attack-shark-x3/config.toml` or JSON) in your Rust app!
+1. **No direct settings read-back:** The Windows software does **not** call `GetFeature` to read settings back from the mouse. It stores profiles locally on disk (`Data/ms_1/pro.data`) and pushes settings to the mouse via `SetFeature`. Keep a local config file (e.g. `~/.config/attack-shark-x3/config.toml` or JSON) in your Rust app!
 2. **Wireless ACK & Sleep handling:** Over the 2.4 GHz dongle (`1D57:FA60`), keep a background thread reading Input Report `0x03` from `UsagePage 0x000A`:
    - Track battery percentage and awake/sleep state from `0x4010` heartbeats.
    - Before sending a feature report over 2.4 GHz, clear an `ack` atomic flag, send via `send_feature_report`, and wait up to 500 ms (retrying up to 10 times) for an `0x5010` (`lo == 0`) ACK.
