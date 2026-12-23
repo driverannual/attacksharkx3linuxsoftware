@@ -53,8 +53,8 @@ pub fn build(state: SharedState, lang: Lang) -> ButtonsPageHandles {
     let style_mgr = adw::StyleManager::default();
 
     let mouse_picture = gtk4::Picture::builder()
-        .width_request(240)
-        .height_request(456)
+        .width_request(250)
+        .height_request(475)
         .can_shrink(true)
         .content_fit(gtk4::ContentFit::Contain)
         .halign(gtk4::Align::Center)
@@ -76,14 +76,29 @@ pub fn build(state: SharedState, lang: Lang) -> ButtonsPageHandles {
         });
     }
 
+    let mouse_v_clamp = adw::Clamp::builder()
+        .orientation(gtk4::Orientation::Vertical)
+        .maximum_size(475)
+        .tightening_threshold(475)
+        .child(&mouse_picture)
+        .build();
+
+    let mouse_h_clamp = adw::Clamp::builder()
+        .orientation(gtk4::Orientation::Horizontal)
+        .maximum_size(250)
+        .tightening_threshold(250)
+        .child(&mouse_v_clamp)
+        .build();
+
     let illustration_box = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Vertical)
         .halign(gtk4::Align::Center)
-        .valign(gtk4::Align::Center)
+        .valign(gtk4::Align::End)
         .hexpand(false)
-        .width_request(300)
+        .vexpand(false)
+        .width_request(280)
         .build();
-    illustration_box.append(&mouse_picture);
+    illustration_box.append(&mouse_h_clamp);
 
     let mapping_box = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Vertical)
