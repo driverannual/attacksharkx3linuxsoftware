@@ -12,7 +12,7 @@ pub use config::{AppConfig, AppLanguage, AppSettings, AppTheme};
 pub use device::{discover_devices, ConnectionMode, DiscoveredDevice, LiveDeviceState, X3Device};
 pub use error::{Result, X3Error};
 pub use profile::{
-    DpiStage, KeyFireAction, LiftOffDistance, LightMode, MacroBlock, MacroCompileInfo,
+    DpiStage, KeyFireAction, LiftOffDistance, MacroBlock, MacroCompileInfo,
     MacroDefinition, MacroEvent, MacroRepeatMode, MouseProfile, PollingRate, Rgb,
 };
 pub use protocol::DeviceEvent;

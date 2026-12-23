@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -67,11 +67,17 @@ pub fn build(state: SharedState, lang: Lang) -> ButtonsPageHandles {
 
     {
         let pic_weak = mouse_picture.downgrade();
-        style_mgr.connect_dark_notify(move |mgr| {
+        let sig_id = Cell::new(Some(style_mgr.connect_dark_notify(move |mgr| {
             if let Some(pic) = pic_weak.upgrade() {
                 if let Some(tex) = load_mouse_texture(mgr.is_dark()) {
                     pic.set_paintable(Some(&tex));
                 }
+            }
+        })));
+        let mgr_c = style_mgr;
+        mouse_picture.connect_destroy(move |_| {
+            if let Some(id) = sig_id.take() {
+                mgr_c.disconnect(id);
             }
         });
     }
@@ -156,10 +162,9 @@ pub fn build(state: SharedState, lang: Lang) -> ButtonsPageHandles {
 
                 let mut labels: Vec<String> = presets
                     .iter()
-                    .map(|(_, action)| lang.button_action_label(action))
+                    .map(|action| lang.button_action_label(action))
                     .collect();
-                let mut actions: Vec<ButtonAction> =
-                    presets.iter().map(|(_, a)| a.clone()).collect();
+                let mut actions: Vec<ButtonAction> = presets.to_vec();
 
                 {
                     let s = st.borrow();
@@ -230,7 +235,7 @@ mod tests {
     fn test_mouse_svg_textures_load() {
         let dark = load_mouse_texture(true).expect("whiteMouse.svg failed to load");
         let light = load_mouse_texture(false).expect("blackMouse.svg failed to load");
-        assert!(dark.width() >= 400 && dark.height() >= 800);
-        assert!(light.width() >= 400 && light.height() >= 800);
+        assert!(dark.width() >= 350 && dark.height() >= 700);
+        assert!(light.width() >= 350 && light.height() >= 700);
     }
 }

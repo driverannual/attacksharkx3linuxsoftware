@@ -48,7 +48,9 @@ A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration a
 .
 ├── Cargo.toml                         # Modular Cargo workspace
 ├── docs/
-│   └── PROTOCOL.md                    # Full reverse-engineered USB HID & BLE protocol spec
+│   ├── PROTOCOL.md                    # Full reverse-engineered USB HID & BLE protocol spec
+│   ├── BACKEND.md                     # Complete backend, driver, state, and GUI architecture docs
+│   └── LEGACY_ARCHIVE.md              # Archived legacy/unused functions & hardware code reference
 ├── crates/
 │   ├── x3-core/                       # Pure Rust protocol, hidraw transport, 2.4 GHz ACK, JSON config
 │   ├── x3-cli/                        # Headless CLI binary (`attack-shark-x3-cli`)

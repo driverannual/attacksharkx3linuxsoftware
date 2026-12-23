@@ -29,6 +29,46 @@ pub fn build(
         .description(lang.profiles_desc())
         .build();
 
+    let help_content = gtk4::Box::builder()
+        .orientation(gtk4::Orientation::Vertical)
+        .spacing(8)
+        .margin_top(10)
+        .margin_bottom(10)
+        .margin_start(12)
+        .margin_end(12)
+        .width_request(300)
+        .build();
+
+    let help_title = gtk4::Label::builder()
+        .label(lang.profiles_help_title())
+        .xalign(0.0)
+        .css_classes(["heading"])
+        .build();
+
+    let help_body = gtk4::Label::builder()
+        .label(lang.profiles_help_body())
+        .xalign(0.0)
+        .wrap(true)
+        .max_width_chars(44)
+        .css_classes(["body"])
+        .build();
+
+    help_content.append(&help_title);
+    help_content.append(&help_body);
+
+    let help_popover = gtk4::Popover::builder()
+        .child(&help_content)
+        .build();
+
+    let help_btn = gtk4::MenuButton::builder()
+        .icon_name("help-about-symbolic")
+        .popover(&help_popover)
+        .tooltip_text(lang.profiles_help_tooltip())
+        .valign(gtk4::Align::Center)
+        .css_classes(["flat", "circular"])
+        .build();
+    profiles_group.set_header_suffix(Some(&help_btn));
+
     let profile_entry = adw::EntryRow::builder()
         .title(lang.new_profile_name())
         .build();
@@ -623,6 +663,11 @@ fn attach_profile_context_menu(
         }
     });
     widget.add_controller(click);
+
+    let pop_destroy = popover;
+    widget.connect_destroy(move |_| {
+        pop_destroy.unparent();
+    });
 }
 
 fn open_rename_profile_dialog(

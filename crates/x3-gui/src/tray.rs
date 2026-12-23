@@ -90,9 +90,7 @@ struct X3Tray {
     active_profile_idx: usize,
     open_label: String,
     quit_label: String,
-    use_dark_icon: bool,
-    white_icon: Vec<Icon>,
-    black_icon: Vec<Icon>,
+    active_icon: Vec<Icon>,
     tx: Sender<TrayCommand>,
 }
 
@@ -114,11 +112,7 @@ impl Tray for X3Tray {
     }
 
     fn icon_pixmap(&self) -> Vec<Icon> {
-        if self.use_dark_icon {
-            self.black_icon.clone()
-        } else {
-            self.white_icon.clone()
-        }
+        self.active_icon.clone()
     }
 
     fn tool_tip(&self) -> ToolTip {
@@ -126,7 +120,7 @@ impl Tray for X3Tray {
             title: self.tooltip_title.clone(),
             description: self.tooltip_desc.clone(),
             icon_name: String::new(),
-            icon_pixmap: self.icon_pixmap(),
+            icon_pixmap: Vec::new(),
         }
     }
 
@@ -209,12 +203,12 @@ impl TrayController {
         profile_names: Vec<String>,
         active_profile_idx: usize,
     ) -> Self {
-        let white_icon = decode_png_to_argb_icon(TRAY_ICON_WHITE_PNG)
-            .into_iter()
-            .collect();
-        let black_icon = decode_png_to_argb_icon(TRAY_ICON_BLACK_PNG)
-            .into_iter()
-            .collect();
+        let png_bytes = if use_dark_icon {
+            TRAY_ICON_BLACK_PNG
+        } else {
+            TRAY_ICON_WHITE_PNG
+        };
+        let active_icon = decode_png_to_argb_icon(png_bytes).into_iter().collect();
 
         let title = format_battery_tooltip(initial_snap, lang);
         let desc = "Attack Shark X3".to_string();
@@ -227,9 +221,7 @@ impl TrayController {
             active_profile_idx,
             open_label: lang.tray_open().to_string(),
             quit_label: lang.tray_quit().to_string(),
-            use_dark_icon,
-            white_icon,
-            black_icon,
+            active_icon,
             tx,
         };
 
@@ -298,9 +290,15 @@ impl TrayController {
             return;
         }
         self.last_dark_icon = use_dark_icon;
+        let png_bytes = if use_dark_icon {
+            TRAY_ICON_BLACK_PNG
+        } else {
+            TRAY_ICON_WHITE_PNG
+        };
+        let new_icon: Vec<Icon> = decode_png_to_argb_icon(png_bytes).into_iter().collect();
         if let Some(ref handle) = self.handle {
             handle.update(move |tray| {
-                tray.use_dark_icon = use_dark_icon;
+                tray.active_icon = new_icon;
             });
         }
     }

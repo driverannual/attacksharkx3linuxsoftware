@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -291,11 +292,17 @@ pub fn build(
 
     {
         let pic_weak = logo_picture.downgrade();
-        style_mgr.connect_dark_notify(move |mgr| {
+        let sig_id = Cell::new(Some(style_mgr.connect_dark_notify(move |mgr| {
             if let Some(pic) = pic_weak.upgrade() {
                 if let Some(tex) = load_logo_texture(mgr.is_dark()) {
                     pic.set_paintable(Some(&tex));
                 }
+            }
+        })));
+        let mgr_c = style_mgr;
+        logo_picture.connect_destroy(move |_| {
+            if let Some(id) = sig_id.take() {
+                mgr_c.disconnect(id);
             }
         });
     }

@@ -93,15 +93,6 @@ impl PollingRate {
             _ => None,
         }
     }
-
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Hz125 => "125 Hz (Power Saving)",
-            Self::Hz250 => "250 Hz (Office)",
-            Self::Hz500 => "500 Hz (Gaming)",
-            Self::Hz1000 => "1000 Hz (E-Sports)",
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,45 +110,6 @@ impl LiftOffDistance {
         match self {
             Self::Mm1 => 1,
             Self::Mm2 => 2,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum LightMode {
-    Off = 0,
-    Static = 1,
-    Breathing = 2,
-    Neon = 3,
-    ColorBreathing = 4,
-    ColorStatic = 5,
-    MixedBreathing = 6,
-}
-
-impl LightMode {
-    pub const ALL: &'static [LightMode] = &[
-        LightMode::Off,
-        LightMode::Static,
-        LightMode::Breathing,
-        LightMode::Neon,
-        LightMode::ColorBreathing,
-        LightMode::ColorStatic,
-        LightMode::MixedBreathing,
-    ];
-
-    pub const fn wire_nibble(self) -> u8 {
-        self as u8
-    }
-
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Off => "LED Off",
-            Self::Static => "Static",
-            Self::Breathing => "Breathing",
-            Self::Neon => "Neon",
-            Self::ColorBreathing => "Color Breathing",
-            Self::ColorStatic => "Color Static",
-            Self::MixedBreathing => "Mixed Breathing",
         }
     }
 }
@@ -536,10 +488,6 @@ pub struct MouseProfile {
 
     pub polling_rate: PollingRate,
 
-    pub light_mode: LightMode,
-    pub light_brightness: u8,
-    pub light_breath_speed: u8,
-    pub light_color: Rgb,
     pub sleep_time_half_min: u8,
     pub deep_sleep_min: u8,
     pub debounce_ms: u8,
@@ -567,10 +515,6 @@ impl Default for MouseProfile {
             angle_snap: false,
             motion_sync: false,
             polling_rate: PollingRate::Hz1000,
-            light_mode: LightMode::Off,
-            light_brightness: 8,
-            light_breath_speed: 6,
-            light_color: Rgb::new(0x00, 0x00, 0xFF),
             sleep_time_half_min: 1,
             deep_sleep_min: 10,
             debounce_ms: 8,

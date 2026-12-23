@@ -4,11 +4,6 @@ pub const WIRED_PID: u16 = 0xFA61;
 pub const WIRELESS_VID: u16 = 0x1D57;
 pub const WIRELESS_PID: u16 = 0xFA60;
 
-pub const BLE_VID: u16 = 0x045E;
-pub const BLE_PID: u16 = 0x0040;
-pub const BLE_GATT_WRITE_UUID: u16 = 0xFEE3;
-pub const BLE_GATT_NOTIFY_UUID: u16 = 0xFEE4;
-
 pub const HID_MONITOR_USAGE_PAGE: u16 = 0x000A;
 pub const HID_MONITOR_USAGE: u16 = 0x0000;
 
@@ -31,7 +26,6 @@ pub mod event_id {
     pub const WIRELESS_STATUS: u16 = 0x4010;
     pub const WIRELESS_ACK: u16 = 0x5010;
     pub const BATTERY: u16 = 0x6000;
-    pub const LIGHT_CHANGED: u16 = 0x7000;
     pub const PROFILE_CHANGED: u16 = 0x8000;
 }
 
@@ -53,11 +47,6 @@ pub const SLEEP_HALF_MIN_MIN: u8 = 1;
 pub const SLEEP_HALF_MIN_MAX: u8 = 60;
 pub const DEEP_SLEEP_MIN_MIN: u8 = 1;
 pub const DEEP_SLEEP_MIN_MAX: u8 = 60;
-
-pub const BRIGHTNESS_MIN: u8 = 1;
-pub const BRIGHTNESS_MAX: u8 = 8;
-pub const BREATH_SPEED_MIN: u8 = 4;
-pub const BREATH_SPEED_MAX: u8 = 8;
 
 pub const MAX_MACRO_EVENTS: usize = 46;
 pub const MAX_EXTRA_LONG_DELAY_PAIRS: usize = 10;

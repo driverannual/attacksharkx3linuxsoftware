@@ -212,6 +212,32 @@ impl Lang {
             "Créez vos réglages et changez dans la barre",
         )
     }
+    pub fn profiles_help_tooltip(self) -> &'static str {
+        self.pick("How profiles work", "Como usar os perfis", "Cómo usar los perfiles", "Comment utiliser les profils")
+    }
+    pub fn profiles_help_title(self) -> &'static str {
+        self.pick("How to use Profiles", "Como usar os Perfis", "Cómo usar los Perfiles", "Comment utiliser les Profils")
+    }
+    pub fn profiles_help_body(self) -> &'static str {
+        self.pick(
+            "1. Create a profile by entering a name above.\n\
+             2. Click the profile in the list to make it active.\n\
+             3. Adjust speed, buttons, macros, and power, then click Apply.\n\
+             4. Switch profiles anytime here or by right-clicking the tray icon.",
+            "1. Crie um perfil digitando um nome acima.\n\
+             2. Clique nele na lista para deixá-lo ativo antes de editar.\n\
+             3. Ajuste velocidade, botões, macros e energia e clique em Aplicar.\n\
+             4. Troque de perfil quando quiser aqui ou pelo botão direito na bandeja.",
+            "1. Crea un perfil escribiendo un nombre arriba.\n\
+             2. Haz clic en él en la lista para activarlo antes de editar.\n\
+             3. Ajusta DPI, botones, macros y energía y pulsa Aplicar.\n\
+             4. Cambia de perfil aquí o con clic derecho en la bandeja.",
+            "1. Créez un profil en saisissant un nom ci-dessus.\n\
+             2. Cliquez dessus dans la liste pour l'activer avant de modifier.\n\
+             3. Réglez DPI, boutons, macros et énergie puis cliquez sur Appliquer.\n\
+             4. Changez de profil ici ou par clic droit dans la barre.",
+        )
+    }
     pub fn new_profile_name(self) -> &'static str {
         self.pick("New Profile Name", "Nome do Novo Perfil", "Nombre del nuevo perfil", "Nom du nouveau profil")
     }

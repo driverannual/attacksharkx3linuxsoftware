@@ -17,16 +17,6 @@ pub enum AppTheme {
 }
 
 impl AppTheme {
-    pub const ALL: &'static [AppTheme] = &[AppTheme::System, AppTheme::Light, AppTheme::Dark];
-
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::System => "Follow System",
-            Self::Light => "Light",
-            Self::Dark => "Dark",
-        }
-    }
-
     pub const fn index(self) -> u32 {
         match self {
             Self::System => 0,
@@ -56,14 +46,6 @@ pub enum AppLanguage {
 }
 
 impl AppLanguage {
-    pub const ALL: &'static [AppLanguage] = &[
-        AppLanguage::System,
-        AppLanguage::En,
-        AppLanguage::Pt,
-        AppLanguage::Es,
-        AppLanguage::Fr,
-    ];
-
     pub const fn index(self) -> u32 {
         match self {
             Self::System => 0,
