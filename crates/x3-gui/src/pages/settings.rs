@@ -1,4 +1,8 @@
+use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::{mpsc, Arc};
+use std::thread;
+use std::time::Duration;
 
 use adw::prelude::*;
 use gtk4::{gdk, gio, glib};
@@ -98,9 +102,16 @@ pub fn build(
     {
         let st = state.clone();
         tray_row.connect_active_notify(move |row| {
+            let active = row.is_active();
             let mut s = st.borrow_mut();
-            s.config.app_settings.persist_in_tray = row.is_active();
+            s.config.app_settings.persist_in_tray = active;
             let _ = s.config.save_default();
+            drop(s);
+            if active {
+                crate::tray_daemon::ensure_running(Some(adw::StyleManager::default().is_dark()));
+            } else {
+                crate::tray_daemon::request_quit();
+            }
         });
     }
     app_group.add(&tray_row);
@@ -123,6 +134,8 @@ pub fn build(
             let mut s = st.borrow_mut();
             s.config.app_settings.theme = chosen;
             let _ = s.config.save_default();
+            drop(s);
+            crate::tray_daemon::notify_sync(Some(adw::StyleManager::default().is_dark()));
         });
     }
     app_group.add(&theme_row);
@@ -234,21 +247,69 @@ pub fn build(
                     if let Some(path) = file.path() {
                         match AppConfig::load_from(&path) {
                             Ok(imported) => {
-                                if let Err(err) = imported.active_profile().validate() {
-                                    toast_open(format!("{} {err}", lang.toast_import_failed()));
-                                    return;
+                                for profile in &imported.profiles {
+                                    if let Err(err) = profile.validate() {
+                                        toast_open(format!("{} {err}", lang.toast_import_failed()));
+                                        return;
+                                    }
                                 }
                                 let new_theme = imported.app_settings.theme;
                                 let new_lang = Lang::resolve(imported.app_settings.language);
+                                let new_persist = imported.app_settings.persist_in_tray;
                                 apply_theme(new_theme);
-                                {
+                                let (profile, macros_vec, dev_arc) = {
                                     let mut s = st_open.borrow_mut();
                                     s.config = imported;
                                     let _ = s.config.save_default();
-                                    s.notify_mouse_changed();
+                                    s.mark_applied();
+                                    (
+                                        s.config.active_profile().clone(),
+                                        s.config.macros.clone(),
+                                        Arc::clone(&s.device),
+                                    )
+                                };
+                                if new_persist {
+                                    crate::tray_daemon::ensure_running(Some(
+                                        adw::StyleManager::default().is_dark(),
+                                    ));
+                                } else {
+                                    crate::tray_daemon::request_quit();
                                 }
                                 rebuild_open(new_lang);
-                                toast_open(new_lang.toast_imported().to_string());
+
+                                let (tx, rx) = mpsc::channel::<Result<(), String>>();
+                                thread::spawn(move || {
+                                    let guard = dev_arc.lock().unwrap();
+                                    let outcome = match guard.as_ref() {
+                                        Some(dev) => dev
+                                            .apply_profile(&profile, &macros_vec, true)
+                                            .map_err(|e| e.to_string()),
+                                        None => Err(new_lang.toast_no_device_saved_local().into()),
+                                    };
+                                    let _ = tx.send(outcome);
+                                });
+
+                                let st_done = st_open.clone();
+                                let toast_done = toast_open.clone();
+                                glib::timeout_add_local(Duration::from_millis(50), move || {
+                                    match rx.try_recv() {
+                                        Ok(Ok(())) => {
+                                            st_done.borrow_mut().mark_applied();
+                                            toast_done(new_lang.toast_imported().to_string());
+                                            glib::ControlFlow::Break
+                                        }
+                                        Ok(Err(err)) => {
+                                            toast_done(err);
+                                            glib::ControlFlow::Break
+                                        }
+                                        Err(mpsc::TryRecvError::Empty) => {
+                                            glib::ControlFlow::Continue
+                                        }
+                                        Err(mpsc::TryRecvError::Disconnected) => {
+                                            glib::ControlFlow::Break
+                                        }
+                                    }
+                                });
                             }
                             Err(err) => {
                                 toast_open(format!("{} {err}", lang.toast_import_failed()));
@@ -289,11 +350,17 @@ pub fn build(
 
     {
         let pic_weak = logo_picture.downgrade();
-        style_mgr.connect_dark_notify(move |mgr| {
+        let sig_id = Cell::new(Some(style_mgr.connect_dark_notify(move |mgr| {
             if let Some(pic) = pic_weak.upgrade() {
                 if let Some(tex) = load_logo_texture(mgr.is_dark()) {
                     pic.set_paintable(Some(&tex));
                 }
+            }
+        })));
+        let mgr_c = style_mgr;
+        logo_picture.connect_destroy(move |_| {
+            if let Some(id) = sig_id.take() {
+                mgr_c.disconnect(id);
             }
         });
     }

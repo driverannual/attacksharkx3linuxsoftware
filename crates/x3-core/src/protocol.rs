@@ -63,26 +63,19 @@ pub fn build_dpi_sensor_report(profile: &MouseProfile) -> [u8; 56] {
 
 pub fn build_light_power_debounce_report(profile: &MouseProfile) -> [u8; 15] {
     let mut buf = [0u8; 15];
-    let mode = profile.light_mode.wire_nibble();
-    let speed = profile.light_breath_speed.clamp(BREATH_SPEED_MIN, BREATH_SPEED_MAX);
-    let speed_inv = 9u8.saturating_sub(speed) & 0x0F;
-    let deep_sleep = profile.deep_sleep_min.clamp(DEEP_SLEEP_MIN_MIN, DEEP_SLEEP_MIN_MAX);
-    let bright = if mode == 1 || mode == 9 {
-        profile.light_brightness.clamp(BRIGHTNESS_MIN, BRIGHTNESS_MAX) & 0x0F
-    } else {
-        0x08
-    };
+    let deep_sleep = profile
+        .deep_sleep_min
+        .clamp(DEEP_SLEEP_MIN_MIN, DEEP_SLEEP_MIN_MAX);
 
     buf[0] = report_id::LIGHT_POWER;
     buf[1] = 0x0F;
     buf[2] = 0x01;
-    buf[3] = mode << 4;
-    buf[4] = (deep_sleep & 0xF0) | speed_inv;
-    buf[5] = ((deep_sleep & 0x0F) << 4) | bright;
-    buf[6] = profile.light_color.r;
-    buf[7] = profile.light_color.g;
-    buf[8] = profile.light_color.b;
-    buf[9] = profile.sleep_time_half_min.clamp(SLEEP_HALF_MIN_MIN, SLEEP_HALF_MIN_MAX);
+    buf[3] = 0x00;
+    buf[4] = (deep_sleep & 0xF0) | 0x03;
+    buf[5] = ((deep_sleep & 0x0F) << 4) | 0x08;
+    buf[9] = profile
+        .sleep_time_half_min
+        .clamp(SLEEP_HALF_MIN_MIN, SLEEP_HALF_MIN_MAX);
     buf[10] = profile.debounce_step();
 
     let [hi, lo] = checksum16(&buf[3..11]);
@@ -205,7 +198,6 @@ pub enum DeviceEvent {
     },
     WirelessAck { acked: bool },
     BatteryLevel { percent: u8 },
-    LightModeChanged { mode: u8 },
     ProfileChanged { profile_index: u8 },
     Unknown { event_id: u16, event_data: u16 },
 }
@@ -217,15 +209,6 @@ pub fn parse_usb_input_report(report: &[u8]) -> Option<DeviceEvent> {
     let id = u16::from_le_bytes([report[1], report[2]]);
     let data = u16::from_le_bytes([report[3], report[4]]);
     Some(decode_event(id, data))
-}
-
-pub fn parse_ble_notification(data: &[u8]) -> Option<DeviceEvent> {
-    if data.len() < 4 {
-        return None;
-    }
-    let id = u16::from_le_bytes([data[0], data[1]]);
-    let val = u16::from_le_bytes([data[2], data[3]]);
-    Some(decode_event(id, val))
 }
 
 pub fn decode_event(id: u16, data: u16) -> DeviceEvent {
@@ -253,7 +236,6 @@ pub fn decode_event(id: u16, data: u16) -> DeviceEvent {
         event_id::BATTERY if (1..=10).contains(&data) => DeviceEvent::BatteryLevel {
             percent: (data as u8) * 10,
         },
-        event_id::LIGHT_CHANGED if data <= 7 => DeviceEvent::LightModeChanged { mode: data as u8 },
         event_id::PROFILE_CHANGED if (1..=5).contains(&data) => DeviceEvent::ProfileChanged {
             profile_index: data as u8,
         },
