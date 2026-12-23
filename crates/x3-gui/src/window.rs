@@ -202,8 +202,8 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("Attack Shark X3")
-        .default_width(960)
-        .default_height(700)
+        .default_width(1080)
+        .default_height(720)
         .content(&toast_overlay)
         .build();
 
