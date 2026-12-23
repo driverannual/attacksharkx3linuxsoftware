@@ -909,10 +909,10 @@ impl Lang {
     }
     pub fn toast_imported(self) -> &'static str {
         self.pick(
-            "Backup restored — click Apply to save",
-            "Backup restaurado — clique em Aplicar",
-            "Respaldo restaurado — pulsa Aplicar",
-            "Sauvegarde restaurée — cliquez sur Appliquer",
+            "Backup restored and applied",
+            "Backup restaurado e aplicado",
+            "Respaldo restaurado y aplicado",
+            "Sauvegarde restaurée et appliquée",
         )
     }
     pub fn toast_export_failed(self) -> &'static str {
