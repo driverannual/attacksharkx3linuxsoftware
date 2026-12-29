@@ -36,7 +36,7 @@ install -Dm755 "target/release/attack-shark-x3-cli" "$APPDIR/usr/bin/attack-shar
 
 install -Dm644 "assets/${APP_ID}.desktop" "$APPDIR/usr/share/applications/${APP_ID}.desktop"
 install -Dm644 "assets/${APP_ID}.metainfo.xml" "$APPDIR/usr/share/metainfo/${APP_ID}.metainfo.xml"
-install -Dm644 "assets/99-attack-shark-x3.rules" "$APPDIR/usr/share/udev/rules.d/99-attack-shark-x3.rules"
+install -Dm644 "assets/70-attack-shark-x3.rules" "$APPDIR/usr/share/udev/rules.d/70-attack-shark-x3.rules"
 
 install -Dm644 "assets/icons/hicolor/scalable/apps/${APP_ID}.svg" \
     "$APPDIR/usr/share/icons/hicolor/scalable/apps/${APP_ID}.svg"

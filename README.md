@@ -78,7 +78,7 @@ A native Linux driver, scriptable CLI, and **GTK4 + libadwaita** configuration a
 │   ├── screenshots/
 │   ├── io.github.driverannual.attacksharkx3linuxsoftware.desktop
 │   ├── io.github.driverannual.attacksharkx3linuxsoftware.metainfo.xml
-│   └── 99-attack-shark-x3.rules
+│   └── 70-attack-shark-x3.rules
 ├── packaging/
 │   ├── arch/                          # Arch/CachyOS PKGBUILD & install hook
 │   ├── deb/                           # Debian/Ubuntu postinst
@@ -117,7 +117,7 @@ sudo dnf install ./attack-shark-x3-*.rpm
 ./dist/AttackSharkX3-0.2.0-x86_64.AppImage --cli status
 ```
 
-*(For AppImage, copy `assets/99-attack-shark-x3.rules` to `/etc/udev/rules.d/` for non-root `/dev/hidraw*` access.)*
+*(For AppImage, copy `assets/70-attack-shark-x3.rules` to `/etc/udev/rules.d/` for non-root `/dev/hidraw*` access.)*
 
 ### Build from Source
 

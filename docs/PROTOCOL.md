@@ -24,13 +24,15 @@ From `hiddriver_1.dll` (`OpenMatchingHidDevice` @ `0x10001d70`):
    - Delivers **Report ID `0x03`** notifications (battery level, sleep/wake, active DPI stage, wireless command ACKs).
 
 ### Linux `udev` Rules (Non-Root Access)
-Create `/etc/udev/rules.d/99-attack-shark-x3.rules`:
+Create `/etc/udev/rules.d/70-attack-shark-x3.rules` (must sort before systemd's `73-seat-late.rules` so `TAG+="uaccess"` grants the user ACL):
 ```udev
 # Attack Shark X3 (Wired USB & 2.4 GHz Wireless Dongle)
 KERNEL=="hidraw*", ATTRS{idVendor}=="1d57", ATTRS{idProduct}=="fa61", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="1d57", ATTRS{idProduct}=="fa61", MODE="0660", TAG+="uaccess"
 KERNEL=="hidraw*", ATTRS{idVendor}=="1d57", ATTRS{idProduct}=="fa60", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="1d57", ATTRS{idProduct}=="fa60", MODE="0660", TAG+="uaccess"
 ```
-Reload with `sudo udevadm control --reload-rules && sudo udevadm trigger`.
+Reload with `sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=hidraw --subsystem-match=usb`.
 
 > **Rust `hidapi` tip:** When using the `hidapi` crate on Linux, prefer the `linux-native` (hidraw) backend so `device_info.usage_page()` and `device_info.usage()` are populated directly from the HID report descriptor, allowing you to open the `usage_page == 0x000B` path for `send_feature_report` and the `usage_page == 0x000A` path for reading `0x03` notifications.
 

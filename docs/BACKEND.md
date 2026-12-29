@@ -145,4 +145,4 @@ Automated via [`.github/workflows/release.yml`](../.github/workflows/release.yml
 - **Debian / Ubuntu (`.deb`)**: `cargo-deb` metadata in `crates/x3-gui/Cargo.toml` + `packaging/deb/postinst`
 - **Fedora / DNF (`.rpm`)**: `packaging/rpm/attack-shark-x3.spec`
 - **Portable AppImage (`.AppImage`)**: `scripts/build-appimage.sh`
-- Includes `assets/99-attack-shark-x3.rules` (non-root `hidraw` udev permissions) and `SHA256SUMS.txt`.
+- Includes `assets/70-attack-shark-x3.rules` (non-root `hidraw` udev permissions ordered before systemd `73-seat-late.rules`) and `SHA256SUMS.txt`.

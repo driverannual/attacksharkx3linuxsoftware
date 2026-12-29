@@ -43,8 +43,8 @@ package() {
         "$pkgdir/usr/share/applications/${_app_id}.desktop"
     install -Dm644 "assets/${_app_id}.metainfo.xml" \
         "$pkgdir/usr/share/metainfo/${_app_id}.metainfo.xml"
-    install -Dm644 "assets/99-attack-shark-x3.rules" \
-        "$pkgdir/usr/lib/udev/rules.d/99-attack-shark-x3.rules"
+    install -Dm644 "assets/70-attack-shark-x3.rules" \
+        "$pkgdir/usr/lib/udev/rules.d/70-attack-shark-x3.rules"
 
     install -Dm644 "assets/icons/hicolor/scalable/apps/${_app_id}.svg" \
         "$pkgdir/usr/share/icons/hicolor/scalable/apps/${_app_id}.svg"

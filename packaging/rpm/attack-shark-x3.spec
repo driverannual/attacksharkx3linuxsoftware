@@ -27,8 +27,8 @@ install -Dm644 "%{src_dir}/assets/%{app_id}.desktop" \
     "%{buildroot}%{_datadir}/applications/%{app_id}.desktop"
 install -Dm644 "%{src_dir}/assets/%{app_id}.metainfo.xml" \
     "%{buildroot}%{_datadir}/metainfo/%{app_id}.metainfo.xml"
-install -Dm644 "%{src_dir}/assets/99-attack-shark-x3.rules" \
-    "%{buildroot}/usr/lib/udev/rules.d/99-attack-shark-x3.rules"
+install -Dm644 "%{src_dir}/assets/70-attack-shark-x3.rules" \
+    "%{buildroot}/usr/lib/udev/rules.d/70-attack-shark-x3.rules"
 
 install -Dm644 "%{src_dir}/assets/icons/hicolor/scalable/apps/%{app_id}.svg" \
     "%{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg"
@@ -50,7 +50,7 @@ install -Dm644 "%{src_dir}/README.md" "%{buildroot}%{_docdir}/%{name}/README.md"
 %post
 if command -v udevadm >/dev/null 2>&1; then
     udevadm control --reload-rules >/dev/null 2>&1 || true
-    udevadm trigger --subsystem-match=hidraw >/dev/null 2>&1 || true
+    udevadm trigger --subsystem-match=hidraw --subsystem-match=usb >/dev/null 2>&1 || true
 fi
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
     gtk-update-icon-cache -f -t %{_datadir}/icons/hicolor >/dev/null 2>&1 || true
@@ -66,7 +66,7 @@ fi
 %{_bindir}/attack-shark-x3-cli
 %{_datadir}/applications/%{app_id}.desktop
 %{_datadir}/metainfo/%{app_id}.metainfo.xml
-/usr/lib/udev/rules.d/99-attack-shark-x3.rules
+/usr/lib/udev/rules.d/70-attack-shark-x3.rules
 %{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
 %{_datadir}/icons/hicolor/scalable/apps/%{app_id}-light.svg
 %{_datadir}/icons/hicolor/symbolic/apps/%{app_id}-symbolic.svg

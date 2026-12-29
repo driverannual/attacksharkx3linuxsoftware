@@ -187,7 +187,7 @@ jobs:
 
       - name: Add udev rules & generate SHA256SUMS.txt
         run: |
-          cp assets/99-attack-shark-x3.rules release-assets/
+          cp assets/70-attack-shark-x3.rules release-assets/
           cd release-assets
           sha256sum * > SHA256SUMS.txt
           ls -lh
@@ -202,5 +202,5 @@ jobs:
             release-assets/*.rpm
             release-assets/*.pkg.tar.zst
             release-assets/*.AppImage
-            release-assets/99-attack-shark-x3.rules
+            release-assets/70-attack-shark-x3.rules
             release-assets/SHA256SUMS.txt

@@ -45,10 +45,11 @@ fi
 
 if [[ "${SKIP_UDEV:-0}" != "1" ]]; then
     echo "==> Installing udev rules (requires sudo)..."
-    sudo install -Dm644 "assets/99-attack-shark-x3.rules" \
-        "/etc/udev/rules.d/99-attack-shark-x3.rules"
+    sudo rm -f "/etc/udev/rules.d/99-attack-shark-x3.rules"
+    sudo install -Dm644 "assets/70-attack-shark-x3.rules" \
+        "/etc/udev/rules.d/70-attack-shark-x3.rules"
     sudo udevadm control --reload-rules
-    sudo udevadm trigger
+    sudo udevadm trigger --subsystem-match=hidraw --subsystem-match=usb
 fi
 
 echo "==> Done! Unplug and replug your Attack Shark X3 (or 2.4 GHz dongle), then run:"
