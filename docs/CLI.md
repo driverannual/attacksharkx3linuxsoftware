@@ -200,6 +200,6 @@ attack-shark-x3-cli reset
 If you are using the portable AppImage, pass `--cli` before any subcommand:
 
 ```bash
-./AttackSharkX3-0.2.0-x86_64.AppImage --cli status
-./AttackSharkX3-0.2.0-x86_64.AppImage --cli battery --raw
+./AttackSharkX3-0.2.1-x86_64.AppImage --cli status
+./AttackSharkX3-0.2.1-x86_64.AppImage --cli battery --raw
 ```

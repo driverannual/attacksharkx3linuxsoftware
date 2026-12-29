@@ -74,6 +74,10 @@ fi
 %{_datadir}/icons/hicolor/*/apps/%{app_id}-light.png
 
 %changelog
+* Tue Dec 29 2026 driverannual <driverannual@users.noreply.github.com> - 0.2.1-1
+- Rename udev rule to 70-attack-shark-x3.rules so uaccess ACL runs before systemd 73-seat-late.rules
+- Trigger both hidraw and usb subsystems in post-install hook
+
 * Wed Dec 23 2026 driverannual <driverannual@users.noreply.github.com> - 0.2.0-1
 - Add multi-profile management in Macros & Profiles tab and tray right-click switcher
 - Add theme-adaptive mouse SVG illustration on Buttons tab and discrete Hz slider

@@ -2,6 +2,14 @@
 
 All notable changes to **Attack Shark X3 Linux Software** are documented in this file.
 
+## [0.2.1] - 2026-12-29
+
+### Fixed
+- **Systemd udev `uaccess` ACL ordering:** Renamed `99-attack-shark-x3.rules` to `70-attack-shark-x3.rules` across Arch (`.pkg.tar.zst`), Debian (`.deb`), Fedora (`.rpm`), AppImage, `scripts/install.sh`, and GitHub Releases so `TAG+="uaccess"` executes before systemd's `73-seat-late.rules` and grants non-root user ACL access to `/dev/hidraw*`.
+- Updated `udevadm trigger` in package hooks and `scripts/install.sh` to match both `hidraw` and `usb` subsystems, and removed stale `/etc/udev/rules.d/99-attack-shark-x3.rules` during native installs.
+
+---
+
 ## [0.2.0] - 2026-12-23
 
 ### Added

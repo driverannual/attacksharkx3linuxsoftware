@@ -113,8 +113,8 @@ sudo dnf install ./attack-shark-x3-*.rpm
 ### Portable AppImage
 ```bash
 ./scripts/build-appimage.sh
-./dist/AttackSharkX3-0.2.0-x86_64.AppImage
-./dist/AttackSharkX3-0.2.0-x86_64.AppImage --cli status
+./dist/AttackSharkX3-0.2.1-x86_64.AppImage
+./dist/AttackSharkX3-0.2.1-x86_64.AppImage --cli status
 ```
 
 *(For AppImage, copy `assets/70-attack-shark-x3.rules` to `/etc/udev/rules.d/` for non-root `/dev/hidraw*` access.)*
