@@ -143,7 +143,7 @@ fn device_snapshot(dev: &Arc<Mutex<Option<X3Device>>>, fallback: &DeviceSnapshot
     }
 }
 
-fn spawn_gui_window(token: Option<String>, child_slot: &mut Option<Child>) {
+fn spawn_gui_window(token: Option<String>, is_charging: bool, child_slot: &mut Option<Child>) {
     if let Some(ref mut ch) = child_slot {
         if let Ok(Some(_)) = ch.try_wait() {
             *child_slot = None;
@@ -155,6 +155,9 @@ fn spawn_gui_window(token: Option<String>, child_slot: &mut Option<Child>) {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    if is_charging {
+        cmd.env("X3_INITIAL_CHARGING", "1");
+    }
     if let Some(tok) = token.filter(|t| !t.is_empty()) {
         cmd.env("XDG_ACTIVATION_TOKEN", &tok);
         cmd.env("DESKTOP_STARTUP_ID", &tok);
@@ -255,7 +258,7 @@ pub fn run() {
         while let Ok(cmd) = tray_rx.try_recv() {
             match cmd {
                 TrayCommand::ShowWindow(token) => {
-                    spawn_gui_window(token, &mut gui_child);
+                    spawn_gui_window(token, last_snap.charging, &mut gui_child);
                 }
                 TrayCommand::SelectProfile(idx) => {
                     if let Ok(reloaded) = AppConfig::load_default() {

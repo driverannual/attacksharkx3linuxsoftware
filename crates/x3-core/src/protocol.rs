@@ -214,9 +214,7 @@ pub fn parse_usb_input_report(report: &[u8]) -> Option<DeviceEvent> {
 
 pub fn decode_event(id: u16, data: u16) -> DeviceEvent {
     match id {
-        event_id::EXTERNAL_CHARGING if data == event_id::EXTERNAL_CHARGING_DATA => {
-            DeviceEvent::ExternalCharging
-        }
+        event_id::EXTERNAL_CHARGING => DeviceEvent::ExternalCharging,
         event_id::DPI_CHANGED if (1..=8).contains(&data) => DeviceEvent::DpiStageChanged {
             stage_index: (data - 1) as usize,
         },

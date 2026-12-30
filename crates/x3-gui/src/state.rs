@@ -42,6 +42,11 @@ impl AppState {
         let last_applied_profile = config.active_profile().clone();
         let last_applied_macros = config.macros.clone();
         let initial_dev = X3Device::open().ok();
+        if std::env::var("X3_INITIAL_CHARGING").as_deref() == Ok("1") {
+            if let Some(ref dev) = initial_dev {
+                dev.set_initial_charging_hint();
+            }
+        }
         Rc::new(RefCell::new(Self {
             config,
             device: Arc::new(Mutex::new(initial_dev)),

@@ -43,6 +43,7 @@ pub struct DiscoveredDevice {
     pub mode: ConnectionMode,
     pub feature_path: CString,
     pub monitor_path: Option<CString>,
+    pub input_path: Option<CString>,
     pub product_string: Option<String>,
     pub serial_number: Option<String>,
 }
@@ -92,6 +93,7 @@ pub fn discover_devices() -> Result<Vec<DiscoveredDevice>> {
         let (vid, pid) = mode.vid_pid();
         let mut feature_path: Option<CString> = None;
         let mut monitor_path: Option<CString> = None;
+        let mut input_path: Option<CString> = None;
         let mut product_string: Option<String> = None;
         let mut serial_number: Option<String> = None;
 
@@ -112,6 +114,10 @@ pub fn discover_devices() -> Result<Vec<DiscoveredDevice>> {
                 && info.usage() == HID_MONITOR_USAGE
             {
                 monitor_path = Some(info.path().to_owned());
+            } else if info.usage_page() == HID_MOUSE_USAGE_PAGE
+                && info.usage() == HID_MOUSE_USAGE
+            {
+                input_path = Some(info.path().to_owned());
             }
         }
 
@@ -120,6 +126,7 @@ pub fn discover_devices() -> Result<Vec<DiscoveredDevice>> {
                 mode,
                 feature_path: fp,
                 monitor_path,
+                input_path,
                 product_string,
                 serial_number,
             });
@@ -172,9 +179,20 @@ impl X3Device {
                 let state_clone = Arc::clone(&live_state);
                 let ack_clone = Arc::clone(&wireless_ack);
                 let stop_clone = Arc::clone(&stop_flag);
+                let input_path_clone = if info.mode == ConnectionMode::Wireless24G {
+                    info.input_path.clone()
+                } else {
+                    None
+                };
 
                 monitor_thread = Some(thread::spawn(move || {
-                    monitor_loop(mon_dev, state_clone, ack_clone, stop_clone);
+                    monitor_loop(
+                        mon_dev,
+                        input_path_clone,
+                        state_clone,
+                        ack_clone,
+                        stop_clone,
+                    );
                 }));
             }
         }
@@ -196,6 +214,15 @@ impl X3Device {
 
     pub fn live_state(&self) -> LiveDeviceState {
         self.live_state.lock().unwrap().clone()
+    }
+
+    pub fn set_initial_charging_hint(&self) {
+        let mut st = self.live_state.lock().unwrap();
+        if st.mode == ConnectionMode::Wireless24G && st.battery_percent.is_none() {
+            st.charging = true;
+            st.awake = true;
+            st.last_heartbeat = Instant::now().checked_sub(Duration::from_secs(60));
+        }
     }
 
     pub fn wait_for_battery(&self, timeout: Duration) -> Option<u8> {
@@ -366,8 +393,80 @@ impl Drop for X3Device {
     }
 }
 
+fn apply_monitor_event(
+    st: &mut LiveDeviceState,
+    evt: DeviceEvent,
+    skip_next_battery: &mut bool,
+    now: Instant,
+) {
+    st.last_event = Some(evt);
+    match evt {
+        DeviceEvent::ExternalCharging => {
+            st.charging = true;
+            st.awake = true;
+            st.battery_percent = None;
+            st.last_heartbeat = Some(now);
+            *skip_next_battery = true;
+        }
+        DeviceEvent::DpiStageChanged { stage_index } => {
+            st.reported_dpi_index = Some(stage_index);
+        }
+        DeviceEvent::WirelessStatus {
+            awake,
+            battery_percent,
+        } => {
+            let heartbeat_gap = st.last_heartbeat.is_some_and(|ts| {
+                now.saturating_duration_since(ts)
+                    > Duration::from_millis(WIRELESS_HEARTBEAT_TIMEOUT_MS)
+            });
+            let waking_up = !st.awake || heartbeat_gap;
+            st.awake = awake;
+            st.last_heartbeat = Some(now);
+            if !awake {
+                st.charging = false;
+                *skip_next_battery = true;
+            } else if *skip_next_battery || waking_up {
+                *skip_next_battery = false;
+            } else {
+                st.charging = false;
+                if let Some(pct) = battery_percent {
+                    st.battery_percent = Some(pct);
+                }
+            }
+        }
+        DeviceEvent::BatteryLevel { percent } => {
+            if !st.charging {
+                st.battery_percent = Some(percent);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn open_nonblocking_input(path: &CString) -> Option<HidDevice> {
+    let api = HidApi::new().ok()?;
+    let dev = api.open_path(path).ok()?;
+    let _ = dev.set_blocking_mode(false);
+    Some(dev)
+}
+
+fn drain_input_activity(dev: &HidDevice) -> bool {
+    let mut buf = [0u8; 64];
+    let mut saw_any = false;
+    for _ in 0..64 {
+        match dev.read(&mut buf) {
+            Ok(n) if n > 0 => {
+                saw_any = true;
+            }
+            _ => break,
+        }
+    }
+    saw_any
+}
+
 fn monitor_loop(
     dev: HidDevice,
+    input_path: Option<CString>,
     live_state: Arc<Mutex<LiveDeviceState>>,
     wireless_ack: Arc<AtomicBool>,
     stop_flag: Arc<AtomicBool>,
@@ -375,6 +474,10 @@ fn monitor_loop(
     let mut buf = [0u8; 64];
     let mut skip_next_battery = false;
     let mut consecutive_errors = 0u8;
+    let mut input_dev: Option<HidDevice> = None;
+    let mut input_active_since: Option<Instant> = None;
+    let mut last_input_poll = Instant::now();
+
     while !stop_flag.load(Ordering::Relaxed) {
         match dev.read_timeout(&mut buf, 100) {
             Ok(len) if len >= 5 => {
@@ -386,41 +489,13 @@ fn monitor_loop(
                         }
                     }
                     let mut st = live_state.lock().unwrap();
-                    st.last_event = Some(evt);
-                    match evt {
-                        DeviceEvent::ExternalCharging => {
-                            st.charging = true;
-                            st.awake = true;
-                            st.battery_percent = None;
-                            st.last_heartbeat = Some(Instant::now());
-                            skip_next_battery = true;
-                        }
-                        DeviceEvent::DpiStageChanged { stage_index } => {
-                            st.reported_dpi_index = Some(stage_index);
-                        }
-                        DeviceEvent::WirelessStatus {
-                            awake,
-                            battery_percent,
-                        } => {
-                            let waking_up =
-                                st.charging || !st.awake || st.is_heartbeat_stale();
-                            st.charging = false;
-                            st.awake = awake;
-                            st.last_heartbeat = Some(Instant::now());
-                            if !awake {
-                                skip_next_battery = true;
-                            } else if skip_next_battery || waking_up {
-                                skip_next_battery = false;
-                            } else if let Some(pct) = battery_percent {
-                                st.battery_percent = Some(pct);
-                            }
-                        }
-                        DeviceEvent::BatteryLevel { percent } => {
-                            if !st.charging {
-                                st.battery_percent = Some(percent);
-                            }
-                        }
-                        _ => {}
+                    apply_monitor_event(&mut st, evt, &mut skip_next_battery, Instant::now());
+                    if matches!(
+                        evt,
+                        DeviceEvent::WirelessStatus { .. } | DeviceEvent::ExternalCharging
+                    ) {
+                        input_dev = None;
+                        input_active_since = None;
                     }
                 }
             }
@@ -434,6 +509,51 @@ fn monitor_loop(
                     break;
                 }
                 thread::sleep(Duration::from_millis(250));
+            }
+        }
+
+        if let Some(ref in_path) = input_path {
+            if last_input_poll.elapsed() >= Duration::from_millis(400) {
+                last_input_poll = Instant::now();
+                let need_probe = {
+                    let st = live_state.lock().unwrap();
+                    !st.charging
+                        && st.last_heartbeat.map_or(true, |ts| {
+                            ts.elapsed() >= Duration::from_millis(EXTERNAL_CHARGING_SILENCE_MS)
+                        })
+                };
+
+                if need_probe {
+                    if input_dev.is_none() {
+                        input_dev = open_nonblocking_input(in_path);
+                        if let Some(ref d) = input_dev {
+                            let _ = drain_input_activity(d);
+                        }
+                    }
+                    if let Some(ref d) = input_dev {
+                        if drain_input_activity(d) {
+                            let start = *input_active_since.get_or_insert_with(Instant::now);
+                            if start.elapsed()
+                                >= Duration::from_millis(EXTERNAL_CHARGING_INPUT_CONFIRM_MS)
+                            {
+                                let mut st = live_state.lock().unwrap();
+                                st.charging = true;
+                                st.awake = true;
+                                st.battery_percent = None;
+                                skip_next_battery = true;
+                                input_dev = None;
+                                input_active_since = None;
+                            }
+                        } else if input_active_since
+                            .is_some_and(|s| s.elapsed() > Duration::from_secs(6))
+                        {
+                            input_active_since = None;
+                        }
+                    }
+                } else {
+                    input_dev = None;
+                    input_active_since = None;
+                }
             }
         }
     }
@@ -451,5 +571,104 @@ mod tests {
 
         st.charging = true;
         assert!(!st.is_heartbeat_stale());
+    }
+
+    #[test]
+    fn test_external_charging_and_unplug_skips_70_glitch() {
+        let mut st = LiveDeviceState::new(ConnectionMode::Wireless24G);
+        let mut skip = false;
+        let t0 = Instant::now();
+
+        apply_monitor_event(
+            &mut st,
+            DeviceEvent::WirelessStatus {
+                awake: true,
+                battery_percent: Some(90),
+            },
+            &mut skip,
+            t0,
+        );
+        assert!(!st.charging);
+        assert_eq!(st.battery_percent, Some(90));
+
+        apply_monitor_event(
+            &mut st,
+            DeviceEvent::ExternalCharging,
+            &mut skip,
+            t0 + Duration::from_secs(2),
+        );
+        assert!(st.charging);
+        assert!(st.awake);
+        assert_eq!(st.battery_percent, None);
+
+        apply_monitor_event(
+            &mut st,
+            DeviceEvent::WirelessStatus {
+                awake: true,
+                battery_percent: Some(70),
+            },
+            &mut skip,
+            t0 + Duration::from_secs(30),
+        );
+        assert!(st.charging);
+        assert_eq!(st.battery_percent, None);
+
+        apply_monitor_event(
+            &mut st,
+            DeviceEvent::WirelessStatus {
+                awake: true,
+                battery_percent: Some(100),
+            },
+            &mut skip,
+            t0 + Duration::from_secs(32),
+        );
+        assert!(!st.charging);
+        assert_eq!(st.battery_percent, Some(100));
+    }
+
+    #[test]
+    fn test_external_charging_survives_single_stray_heartbeat() {
+        let mut st = LiveDeviceState::new(ConnectionMode::Wireless24G);
+        let mut skip = false;
+        let t0 = Instant::now();
+
+        apply_monitor_event(&mut st, DeviceEvent::ExternalCharging, &mut skip, t0);
+        assert!(st.charging);
+
+        apply_monitor_event(
+            &mut st,
+            DeviceEvent::WirelessStatus {
+                awake: true,
+                battery_percent: Some(90),
+            },
+            &mut skip,
+            t0 + Duration::from_millis(200),
+        );
+        assert!(st.charging);
+        assert_eq!(st.battery_percent, None);
+
+        apply_monitor_event(
+            &mut st,
+            DeviceEvent::WirelessStatus {
+                awake: true,
+                battery_percent: Some(70),
+            },
+            &mut skip,
+            t0 + Duration::from_secs(20),
+        );
+        assert!(st.charging);
+        assert_eq!(st.battery_percent, None);
+
+        apply_monitor_event(
+            &mut st,
+            DeviceEvent::WirelessStatus {
+                awake: true,
+                battery_percent: Some(100),
+            },
+            &mut skip,
+            t0 + Duration::from_secs(22),
+        );
+        assert!(!st.charging);
+        assert_eq!(st.battery_percent, Some(100));
     }
 }

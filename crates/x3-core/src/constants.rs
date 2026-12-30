@@ -4,6 +4,9 @@ pub const WIRED_PID: u16 = 0xFA61;
 pub const WIRELESS_VID: u16 = 0x1D57;
 pub const WIRELESS_PID: u16 = 0xFA60;
 
+pub const HID_MOUSE_USAGE_PAGE: u16 = 0x0001;
+pub const HID_MOUSE_USAGE: u16 = 0x0002;
+
 pub const HID_MONITOR_USAGE_PAGE: u16 = 0x000A;
 pub const HID_MONITOR_USAGE: u16 = 0x0000;
 
@@ -53,4 +56,6 @@ pub const DEEP_SLEEP_MIN_MAX: u8 = 60;
 pub const MAX_MACRO_EVENTS: usize = 46;
 pub const MAX_EXTRA_LONG_DELAY_PAIRS: usize = 10;
 pub const WIRELESS_HEARTBEAT_TIMEOUT_MS: u64 = 6_000;
+pub const EXTERNAL_CHARGING_SILENCE_MS: u64 = 3_000;
+pub const EXTERNAL_CHARGING_INPUT_CONFIRM_MS: u64 = 3_500;
 pub const WIRELESS_MAX_RETRIES: u32 = 10;
