@@ -21,6 +21,8 @@ pub mod report_id {
 }
 
 pub mod event_id {
+    pub const EXTERNAL_CHARGING: u16 = 0x0010;
+    pub const EXTERNAL_CHARGING_DATA: u16 = 0xFE00;
     pub const DPI_CHANGED: u16 = 0x1000;
     pub const POLL_CHANGED: u16 = 0x2000;
     pub const WIRELESS_STATUS: u16 = 0x4010;

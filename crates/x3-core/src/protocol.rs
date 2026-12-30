@@ -190,6 +190,7 @@ pub fn chunk_macro_report(logical: &[u8; 131], is_wireless: bool) -> [[u8; 64]; 
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeviceEvent {
+    ExternalCharging,
     DpiStageChanged { stage_index: usize },
     PollingRateChanged { raw_value: u16 },
     WirelessStatus {
@@ -213,6 +214,9 @@ pub fn parse_usb_input_report(report: &[u8]) -> Option<DeviceEvent> {
 
 pub fn decode_event(id: u16, data: u16) -> DeviceEvent {
     match id {
+        event_id::EXTERNAL_CHARGING if data == event_id::EXTERNAL_CHARGING_DATA => {
+            DeviceEvent::ExternalCharging
+        }
         event_id::DPI_CHANGED if (1..=8).contains(&data) => DeviceEvent::DpiStageChanged {
             stage_index: (data - 1) as usize,
         },
@@ -331,5 +335,8 @@ mod tests {
 
         let ack = parse_usb_input_report(&[0x03, 0x10, 0x50, 0x00, 0x00]).unwrap();
         assert_eq!(ack, DeviceEvent::WirelessAck { acked: true });
+
+        let chg = parse_usb_input_report(&[0x03, 0x10, 0x00, 0x00, 0xFE]).unwrap();
+        assert_eq!(chg, DeviceEvent::ExternalCharging);
     }
 }

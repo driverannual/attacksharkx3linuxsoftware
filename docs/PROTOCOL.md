@@ -200,9 +200,10 @@ Offset    Size  Description
 
 | `event_id` | Meaning | `event_data` Decoding |
 |---|---|---|
+| `0x0010` | External USB charging (2.4 GHz) | `0xFE00` indicates the mouse was plugged into an external USB charger while still active over the 2.4 GHz dongle. `0x4010` heartbeats pause while charging and resume when unplugged. |
 | `0x1000` | Active DPI stage changed | `1..=8` (1-based stage index) |
 | `0x2000` | Polling rate changed | `1..=8` |
-| `0x4010` | Wireless heartbeat & battery | Low byte: `0` = sleeping, non-zero = awake.<br>High byte: `1..=10` → **battery `% = high_byte * 10`** (`10%..100%`).<br>If no heartbeat arrives for 6 s, mouse is asleep/disconnected. |
+| `0x4010` | Wireless heartbeat & battery | Low byte: `0` = sleeping, non-zero = awake.<br>High byte: `1..=10` → **battery `% = high_byte * 10`** (`10%..100%`).<br>If no heartbeat arrives for 6 s (while not externally charging), mouse is asleep/disconnected.<br>Note: the very first `0x4010` packet after waking or unplugging an external charger briefly reports a stale `0x07` (`70%`) before reporting the true battery level ~2 s later. |
 | `0x5010` | 2.4 GHz command ACK | Low byte == `0x00` confirms last feature report was received by the mouse. |
 | `0x6000` | Battery level update | `1..=10` → **battery `% = event_data * 10`** |
 | `0x7000` | Lighting mode changed | `0..=7` |
@@ -213,7 +214,9 @@ Offset    Size  Description
 ## 5. Important 2.4 GHz Wireless Behavior for Your Rust Driver
 
 1. **No direct settings read-back:** The Windows software does **not** call `GetFeature` to read settings back from the mouse. It stores profiles locally on disk (`Data/ms_1/pro.data`) and pushes settings to the mouse via `SetFeature`. Keep a local config file (e.g. `~/.config/attack-shark-x3/config.toml` or JSON) in your Rust app!
-2. **Wireless ACK & Sleep handling:** Over the 2.4 GHz dongle (`1D57:FA60`), keep a background thread reading Input Report `0x03` from `UsagePage 0x000A`:
+2. **Wireless ACK, Sleep & External Charging handling:** Over the 2.4 GHz dongle (`1D57:FA60`), keep a background thread reading Input Report `0x03` from `UsagePage 0x000A`:
    - Track battery percentage and awake/sleep state from `0x4010` heartbeats.
+   - Treat `0x0010` with `event_data == 0xFE00` as external USB charging (mouse stays active over 2.4 GHz, heartbeats pause until unplugged, and heartbeat staleness should not mark the mouse asleep).
+   - Discard the single transient first `0x4010` battery reading after waking from sleep or unplugging an external charger, waiting for the stabilized sample ~2 s later.
    - Before sending a feature report over 2.4 GHz, clear an `ack` atomic flag, send via `send_feature_report`, and wait up to 500 ms (retrying up to 10 times) for an `0x5010` (`lo == 0`) ACK.
    - Wait ~500 ms between successive feature reports so the mouse MCU finishes writing to flash.

@@ -176,6 +176,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 None => {
+                    if dev.live_state().charging {
+                        if raw {
+                            println!("100");
+                        } else {
+                            println!("2.4 GHz Wireless (charging via external USB)");
+                        }
+                        return Ok(());
+                    }
                     return Err(format!(
                         "no battery report received within {timeout}s (move the mouse to wake it)"
                     )

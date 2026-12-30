@@ -568,15 +568,19 @@ pub fn build_window(app: &adw::Application) -> adw::ApplicationWindow {
                 banner_c.set_revealed(true);
             } else {
                 banner_c.set_revealed(false);
-                let label = match snap.mode {
-                    Some(ConnectionMode::Wired) => {
-                        lang.mode_label(ConnectionMode::Wired).to_string()
+                let label = if snap.charging {
+                    lang.battery_charging().to_string()
+                } else {
+                    match snap.mode {
+                        Some(ConnectionMode::Wired) => {
+                            lang.mode_label(ConnectionMode::Wired).to_string()
+                        }
+                        Some(ConnectionMode::Wireless24G) => match snap.battery_percent {
+                            Some(pct) => format!("{} - {pct}%", lang.battery_word()),
+                            None => "2.4 GHz".to_string(),
+                        },
+                        None => lang.connected_label().to_string(),
                     }
-                    Some(ConnectionMode::Wireless24G) => match snap.battery_percent {
-                        Some(pct) => format!("{} - {pct}%", lang.battery_word()),
-                        None => "2.4 GHz".to_string(),
-                    },
-                    None => lang.connected_label().to_string(),
                 };
                 status_c.set_label(&label);
             }

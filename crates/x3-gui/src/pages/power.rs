@@ -33,7 +33,7 @@ impl PowerPageHandles {
         self.connection_row
             .set_subtitle(&format!("{mode_str} · {awake_str}"));
 
-        if snap.mode == Some(ConnectionMode::Wired) {
+        if snap.mode == Some(ConnectionMode::Wired) || snap.charging {
             self.battery_row.set_subtitle(lang.charging_usb());
             self.battery_bar.set_value(1.0);
         } else if let Some(pct) = snap.battery_percent {

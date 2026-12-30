@@ -52,6 +52,8 @@ pub struct LiveDeviceState {
     pub mode: ConnectionMode,
     pub battery_percent: Option<u8>,
     pub awake: bool,
+    pub charging: bool,
+    pub disconnected: bool,
     pub last_heartbeat: Option<Instant>,
     pub reported_dpi_index: Option<usize>,
     pub last_event: Option<DeviceEvent>,
@@ -63,6 +65,8 @@ impl LiveDeviceState {
             mode,
             battery_percent: None,
             awake: true,
+            charging: mode == ConnectionMode::Wired,
+            disconnected: false,
             last_heartbeat: None,
             reported_dpi_index: None,
             last_event: None,
@@ -70,7 +74,7 @@ impl LiveDeviceState {
     }
 
     pub fn is_heartbeat_stale(&self) -> bool {
-        if self.mode != ConnectionMode::Wireless24G {
+        if self.mode != ConnectionMode::Wireless24G || self.charging {
             return false;
         }
         match self.last_heartbeat {
@@ -197,9 +201,14 @@ impl X3Device {
     pub fn wait_for_battery(&self, timeout: Duration) -> Option<u8> {
         let deadline = Instant::now() + timeout;
         while Instant::now() < deadline {
-            if let Some(pct) = self.live_state.lock().unwrap().battery_percent {
+            let st = self.live_state.lock().unwrap();
+            if st.charging {
+                return None;
+            }
+            if let Some(pct) = st.battery_percent {
                 return Some(pct);
             }
+            drop(st);
             thread::sleep(Duration::from_millis(50));
         }
         self.live_state.lock().unwrap().battery_percent
@@ -323,7 +332,7 @@ impl X3Device {
 
         if self.mode == ConnectionMode::Wireless24G {
             let state = self.live_state();
-            if !state.awake {
+            if (!state.awake || state.is_heartbeat_stale()) && !state.charging {
                 return Err(X3Error::DeviceAsleep);
             }
         }
@@ -364,9 +373,12 @@ fn monitor_loop(
     stop_flag: Arc<AtomicBool>,
 ) {
     let mut buf = [0u8; 64];
+    let mut skip_next_battery = false;
+    let mut consecutive_errors = 0u8;
     while !stop_flag.load(Ordering::Relaxed) {
         match dev.read_timeout(&mut buf, 100) {
             Ok(len) if len >= 5 => {
+                consecutive_errors = 0;
                 if let Some(evt) = parse_usb_input_report(&buf[..len]) {
                     if let DeviceEvent::WirelessAck { acked } = evt {
                         if acked {
@@ -376,6 +388,13 @@ fn monitor_loop(
                     let mut st = live_state.lock().unwrap();
                     st.last_event = Some(evt);
                     match evt {
+                        DeviceEvent::ExternalCharging => {
+                            st.charging = true;
+                            st.awake = true;
+                            st.battery_percent = None;
+                            st.last_heartbeat = Some(Instant::now());
+                            skip_next_battery = true;
+                        }
                         DeviceEvent::DpiStageChanged { stage_index } => {
                             st.reported_dpi_index = Some(stage_index);
                         }
@@ -383,23 +402,54 @@ fn monitor_loop(
                             awake,
                             battery_percent,
                         } => {
+                            let waking_up =
+                                st.charging || !st.awake || st.is_heartbeat_stale();
+                            st.charging = false;
                             st.awake = awake;
                             st.last_heartbeat = Some(Instant::now());
-                            if let Some(pct) = battery_percent {
+                            if !awake {
+                                skip_next_battery = true;
+                            } else if skip_next_battery || waking_up {
+                                skip_next_battery = false;
+                            } else if let Some(pct) = battery_percent {
                                 st.battery_percent = Some(pct);
                             }
                         }
                         DeviceEvent::BatteryLevel { percent } => {
-                            st.battery_percent = Some(percent);
+                            if !st.charging {
+                                st.battery_percent = Some(percent);
+                            }
                         }
                         _ => {}
                     }
                 }
             }
-            Ok(_) => {}
+            Ok(_) => {
+                consecutive_errors = 0;
+            }
             Err(_) => {
+                consecutive_errors = consecutive_errors.saturating_add(1);
+                if consecutive_errors >= 4 {
+                    live_state.lock().unwrap().disconnected = true;
+                    break;
+                }
                 thread::sleep(Duration::from_millis(250));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_heartbeat_stale_suppressed_while_charging() {
+        let mut st = LiveDeviceState::new(ConnectionMode::Wireless24G);
+        st.last_heartbeat = Some(Instant::now() - Duration::from_secs(30));
+        assert!(st.is_heartbeat_stale());
+
+        st.charging = true;
+        assert!(!st.is_heartbeat_stale());
     }
 }

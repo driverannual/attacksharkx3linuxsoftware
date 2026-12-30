@@ -120,16 +120,23 @@ fn resolve_use_dark_icon(theme: AppTheme, system_is_dark: bool) -> bool {
     !dark_panel
 }
 
-fn device_snapshot(dev: &Arc<Mutex<Option<X3Device>>>) -> DeviceSnapshot {
-    let guard = dev.lock().unwrap();
+fn device_snapshot(dev: &Arc<Mutex<Option<X3Device>>>, fallback: &DeviceSnapshot) -> DeviceSnapshot {
+    let Ok(mut guard) = dev.try_lock() else {
+        return fallback.clone();
+    };
     match guard.as_ref() {
         Some(d) => {
             let live = d.live_state();
+            if live.disconnected {
+                *guard = None;
+                return DeviceSnapshot::default();
+            }
             DeviceSnapshot {
                 connected: true,
                 mode: Some(d.mode()),
                 battery_percent: live.battery_percent,
                 awake: live.awake && !live.is_heartbeat_stale(),
+                charging: live.charging,
             }
         }
         None => DeviceSnapshot::default(),
@@ -199,13 +206,13 @@ pub fn run() {
     let mut system_is_dark = detect_system_dark();
     let mut lang = Lang::resolve(cfg.app_settings.language);
     let device: Arc<Mutex<Option<X3Device>>> = Arc::new(Mutex::new(X3Device::open().ok()));
-    let initial_snap = device_snapshot(&device);
+    let mut last_snap = device_snapshot(&device, &DeviceSnapshot::default());
 
     let (tray_tx, tray_rx) = mpsc::channel::<TrayCommand>();
     let profile_names: Vec<String> = cfg.profiles.iter().map(|p| p.name.clone()).collect();
     let mut tray = TrayController::spawn(
         tray_tx,
-        &initial_snap,
+        &last_snap,
         resolve_use_dark_icon(cfg.app_settings.theme, system_is_dark),
         lang,
         profile_names,
@@ -233,8 +240,8 @@ pub fn run() {
                             cfg.app_settings.theme,
                             system_is_dark,
                         ));
-                        let snap = device_snapshot(&device);
-                        tray.update_telemetry(&snap, lang);
+                        last_snap = device_snapshot(&device, &last_snap);
+                        tray.update_telemetry(&last_snap, lang);
                     }
                 }
                 IpcMsg::Quit => {
@@ -291,20 +298,23 @@ pub fn run() {
 
         if last_poll.elapsed() >= Duration::from_secs(1) {
             last_poll = Instant::now();
-            let mut snap = device_snapshot(&device);
+            let mut snap = device_snapshot(&device, &last_snap);
             if !snap.connected {
                 reconnect_ticks = reconnect_ticks.wrapping_add(1);
                 if reconnect_ticks >= 3 {
                     reconnect_ticks = 0;
                     if let Ok(dev) = X3Device::open() {
-                        *device.lock().unwrap() = Some(dev);
-                        snap = device_snapshot(&device);
+                        if let Ok(mut guard) = device.try_lock() {
+                            *guard = Some(dev);
+                        }
+                        snap = device_snapshot(&device, &snap);
                     }
                 }
             } else {
                 reconnect_ticks = 0;
             }
-            tray.update_telemetry(&snap, lang);
+            last_snap = snap;
+            tray.update_telemetry(&last_snap, lang);
         }
 
         thread::sleep(Duration::from_millis(80));

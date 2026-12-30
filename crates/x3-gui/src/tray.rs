@@ -65,6 +65,9 @@ pub fn format_battery_tooltip(snap: &DeviceSnapshot, lang: Lang) -> String {
     if !snap.connected {
         return lang.tray_disconnected().to_string();
     }
+    if snap.charging {
+        return lang.battery_charging().to_string();
+    }
     match snap.mode {
         Some(ConnectionMode::Wired) => lang.battery_charging().to_string(),
         Some(ConnectionMode::Wireless24G) => match (snap.battery_percent, snap.awake) {

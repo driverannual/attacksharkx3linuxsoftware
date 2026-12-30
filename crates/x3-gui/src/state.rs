@@ -10,6 +10,7 @@ pub struct DeviceSnapshot {
     pub mode: Option<ConnectionMode>,
     pub battery_percent: Option<u8>,
     pub awake: bool,
+    pub charging: bool,
 }
 
 impl Default for DeviceSnapshot {
@@ -19,6 +20,7 @@ impl Default for DeviceSnapshot {
             mode: None,
             battery_percent: None,
             awake: true,
+            charging: false,
         }
     }
 }
@@ -26,6 +28,7 @@ impl Default for DeviceSnapshot {
 pub struct AppState {
     pub config: AppConfig,
     pub device: Arc<Mutex<Option<X3Device>>>,
+    last_snapshot: RefCell<DeviceSnapshot>,
     last_applied_profile: MouseProfile,
     last_applied_macros: Vec<MacroDefinition>,
     on_dirty_change: Option<Rc<dyn Fn(bool)>>,
@@ -42,6 +45,7 @@ impl AppState {
         Rc::new(RefCell::new(Self {
             config,
             device: Arc::new(Mutex::new(initial_dev)),
+            last_snapshot: RefCell::new(DeviceSnapshot::default()),
             last_applied_profile,
             last_applied_macros,
             on_dirty_change: None,
@@ -85,18 +89,28 @@ impl AppState {
     }
 
     pub fn snapshot(&self) -> DeviceSnapshot {
-        let guard = self.device.lock().unwrap();
-        match guard.as_ref() {
+        let Ok(mut guard) = self.device.try_lock() else {
+            return self.last_snapshot.borrow().clone();
+        };
+        let snap = match guard.as_ref() {
             Some(dev) => {
                 let live: LiveDeviceState = dev.live_state();
-                DeviceSnapshot {
-                    connected: true,
-                    mode: Some(dev.mode()),
-                    battery_percent: live.battery_percent,
-                    awake: live.awake && !live.is_heartbeat_stale(),
+                if live.disconnected {
+                    *guard = None;
+                    DeviceSnapshot::default()
+                } else {
+                    DeviceSnapshot {
+                        connected: true,
+                        mode: Some(dev.mode()),
+                        battery_percent: live.battery_percent,
+                        awake: live.awake && !live.is_heartbeat_stale(),
+                        charging: live.charging,
+                    }
                 }
             }
             None => DeviceSnapshot::default(),
-        }
+        };
+        *self.last_snapshot.borrow_mut() = snap.clone();
+        snap
     }
 }

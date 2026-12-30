@@ -39,8 +39,10 @@ This document describes the complete backend and desktop architecture of the **A
   1. `discover_devices()` enumerates connected Attack Shark X3 interfaces via `hidapi` (`linux-native` / `hidraw` backend).
   2. `X3Device::open()` prefers Wired USB if present, otherwise opens the 2.4 GHz receiver.
   3. On open, `X3Device` spawns a background `monitor_loop` thread polling Report `0x03` (`read_timeout` 100 ms).
-  4. Incoming events update a shared `Arc<Mutex<LiveDeviceState>>` (battery percentage `10..=100%`, awake flag, last heartbeat timestamp, reported DPI stage) and signal `wireless_ack: Arc<AtomicBool>`.
-  5. `Drop` sets `stop_flag` and cleanly joins the monitor thread.
+  4. Incoming events update a shared `Arc<Mutex<LiveDeviceState>>` (battery percentage `10..=100%`, awake flag, external USB charging flag from `0x0010 / 0xFE00`, disconnected flag, last heartbeat timestamp, reported DPI stage) and signal `wireless_ack: Arc<AtomicBool>`.
+  5. When `0x0010 / 0xFE00` (`DeviceEvent::ExternalCharging`) arrives over 2.4 GHz, `monitor_loop` sets `charging = true` and `awake = true`, pauses heartbeat staleness checks, and skips the single transient `0x4010` battery reading (`70%`) emitted on wake or charger unplug so only the stabilized level (~2 s later) is displayed.
+  6. After 4 consecutive HID read errors, `monitor_loop` sets `disconnected = true` and exits cleanly so the GUI and tray daemon drop stale handles and reconnect automatically.
+  7. `Drop` sets `stop_flag` and cleanly joins the monitor thread.
 - **Reliable Packet Transmission:**
   - **Wired:** sends HID Feature report and sleeps `120 ms` (`200 ms` per macro chunk + `300 ms` settle).
   - **2.4 GHz Wireless:** checks awake state first (`X3Error::DeviceAsleep` if sleeping), clears `wireless_ack`, sends the Feature report, and waits up to `500 ms` for Report `0x03` event `0x5010` (`WirelessAck { acked: true }`), retrying up to `WIRELESS_MAX_RETRIES` (`10`) times before returning `X3Error::WirelessAckTimeout`.
@@ -64,7 +66,7 @@ This document describes the complete backend and desktop architecture of the **A
   - `build_macro_logical_report(slot_1based, macro_def)` -> 131 bytes (`0x09`, up to 46 events, long delays `> 1270 ms` emit auxiliary `[mult200, 0x03]` pairs)
   - `chunk_macro_report(logical, is_wireless)` -> `[[u8; 64]; 3]` (`chunk[1]` is `0x0C` on the final wireless chunk, `0x40` otherwise)
 - Parser:
-  - `parse_usb_input_report(report)` decodes Report `0x03` notifications into `DeviceEvent` (`DpiStageChanged`, `PollingRateChanged`, `WirelessStatus`, `WirelessAck`, `BatteryLevel`, `ProfileChanged`, `Unknown`).
+  - `parse_usb_input_report(report)` decodes Report `0x03` notifications into `DeviceEvent` (`ExternalCharging`, `DpiStageChanged`, `PollingRateChanged`, `WirelessStatus`, `WirelessAck`, `BatteryLevel`, `ProfileChanged`, `Unknown`).
 
 ### 2.3 Button Mapping & HID Keycodes (`button.rs`, `keycodes.rs`)
 - `PhysicalButton` maps user-facing controls to 0-based indices in the 18-slot firmware table:
@@ -120,6 +122,7 @@ Built with GTK4 (`0.11`) + libadwaita (`0.9`) and `ksni` (`0.3`, blocking D-Bus 
 - `AppState` compares `config.active_profile()` and `config.macros` against `last_applied_profile` and `last_applied_macros`.
 - App-only preferences (theme, language, autostart, tray persistence) save immediately and never trigger hardware writes.
 - When hardware fields differ, the bottom floating `gtk4::Revealer` island (`Apply` / `Cancel`) slides up; clicking **Apply** saves locally and writes to the mouse on a background thread so GTK never blocks.
+- **Non-Blocking Device Snapshots:** Both `tray_daemon.rs` and `AppState::snapshot()` inspect the HID device via `try_lock()` with a cached `DeviceSnapshot` fallback, so background wireless profile writes or HID reconnects never stall the tray event loop or the GTK4 main thread.
 - A 1-second `glib::timeout_add_local` timer updates header status, disconnected/sleeping banners, `PowerPageHandles`, tray battery telemetry, and attempts automatic reconnect every 3 seconds when disconnected.
 
 ### 4.3 System Tray (`tray.rs`)
